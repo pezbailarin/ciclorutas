@@ -34,7 +34,7 @@ Abre `http://IP-DEL-SERVIDOR:8097` en tu navegador. La primera instalación nece
 
 ## Actualizar
 
-Desde la carpeta de la instalación, ejecuta `./backup.sh` y `docker compose stop`. Extrae el nuevo ZIP sobre la instalación conservando `.env`, `data/`, `fit-history/` y `backups/` (o actualiza el código con Git si utilizas un repositorio). Ejecuta `docker compose up -d --build` y recarga el navegador.
+Desde la carpeta de la instalación, ejecuta `./backup.sh` y `docker compose stop`. Extrae el contenido de la carpeta del nuevo ZIP sobre la instalación conservando `.env`, `data/`, `fit-history/` y `backups/` (o actualiza el código con Git si utilizas un repositorio). Ejecuta `docker compose up -d --build` y recarga el navegador.
 
 ## Más información
 

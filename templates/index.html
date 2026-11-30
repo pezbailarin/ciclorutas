@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ciclorutas</title>
   <meta name="theme-color" content="#153c30">
-  <script>try{const t=localStorage.getItem('ciclomapa.theme');const d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.querySelector('meta[name="theme-color"]').content=d?'#102b22':'#153c30'}catch(_){}</script>
+  <script>try{const t=localStorage.getItem('ciclorutas.theme');const d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.querySelector('meta[name="theme-color"]').content=d?'#102b22':'#153c30'}catch(_){}</script>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
   <script src="/static/vendor/leaflet/leaflet.js"></script>
@@ -144,7 +144,7 @@
     </form>
   </dialog>
 
-  <script id="ciclomapa-config" type="application/json">{{ {"cartoKey": carto_key, "immichDarkStyle": immich_dark_style, "immichLightStyle": immich_light_style}|tojson }}</script>
+  <script id="ciclorutas-config" type="application/json">{{ {"cartoKey": carto_key, "immichDarkStyle": immich_dark_style, "immichLightStyle": immich_light_style}|tojson }}</script>
   <script src="{{ url_for('static', filename='js/ui.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/map-assets.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/api.js', v=version) }}"></script>

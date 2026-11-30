@@ -12,7 +12,7 @@ La interfaz conserva Leaflet y los recursos locales verificados. Los scripts cl�
 
 `app.py` conserva las rutas Flask, SQLite y los servicios. `fit_data.py` comparte los campos FIT usados por resumen, perfil, GPX y meteorología, con una caché de un archivo y límite de 30.000 mensajes retenidos; no sustituye las cachés persistentes. Las lecturas intercaladas de distintos FIT pueden provocar nuevas decodificaciones. Los FIT grandes no se retienen. 
 
-`gunicorn_conf.py` inicia las tareas auxiliares después de cargar el worker. Mantener un único worker (cuatro hilos HTTP), como en el Dockerfile; no se ha implementado coordinación entre procesos. Importar `app` no inicia hilos. `CICLORUTAS_BACKGROUND=0` desactiva las tareas; `CICLOMAPA_WARMUP=0` desactiva el precalentamiento. 
+`gunicorn_conf.py` inicia las tareas auxiliares después de cargar el worker. Mantener un único worker (cuatro hilos HTTP), como en el Dockerfile; no se ha implementado coordinación entre procesos. Importar `app` no inicia hilos. `CICLORUTAS_BACKGROUND=0` desactiva las tareas; `CICLORUTAS_WARMUP=0` desactiva el precalentamiento. 
 
 Ejecutar `bash test.sh` antes de publicar. Véase `tests/README.md`. Comprobar manualmente mapas, perfil, cambio de tema, POI, tooltips y móvil: las pruebas HTTP no sustituyen al navegador.
 

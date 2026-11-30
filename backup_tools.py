@@ -17,7 +17,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data'
 BACKUPS = ROOT / 'backups'
-PATTERN = 'ciclomapa-backup-*.tar.gz'
+PATTERN = 'ciclorutas-backup-*.tar.gz'
 KEEP = 7
 
 
@@ -86,7 +86,7 @@ def verify_extract(archive, dest):
 def backup():
     if not (DATA/'map.sqlite').is_file():
         raise FileNotFoundError('No existe data/map.sqlite')
-    final = BACKUPS / f'ciclomapa-backup-{stamp()}.tar.gz'
+    final = BACKUPS / f'ciclorutas-backup-{stamp()}.tar.gz'
     with tempfile.TemporaryDirectory(dir=BACKUPS,prefix='.backup-') as tmp:
         stage = Path(tmp)/'snapshot'
         photos = stage/'data/photos'; photos.mkdir(parents=True)
@@ -179,7 +179,7 @@ def compose(*args):
 def restore():
     archives=sorted(BACKUPS.glob(PATTERN),reverse=True)
     if not archives: raise ValueError('No hay copias en backups/')
-    print('Se verificará la copia, se detendrá Ciclomapa y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nLos FIT, Endurain, Immich y .env no se modifican.')
+    print('Se verificará la copia, se detendrá Ciclorutas y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nLos FIT, Endurain, Immich y .env no se modifican.')
     for i,p in enumerate(archives,1): print(f'{i}. {p.name} ({p.stat().st_size/1048576:.1f} MiB)')
     choice=input('Número de copia (Enter cancela): ').strip()
     if not choice:return
@@ -189,21 +189,21 @@ def restore():
         print(f'Copia verificada, {count} fotos.')
         if input('Escribe RESTAURAR para continuar: ').strip()!='RESTAURAR':return
         previous=BACKUPS/f'data-before-restore-{stamp()}'
-        compose('stop','ciclomapa')
+        compose('stop','ciclorutas')
         moved=False; installed=False
         try:
             if DATA.exists():DATA.rename(previous);moved=True
             (stage/'data').rename(DATA);installed=True
-            compose('up','-d','--no-deps','ciclomapa')
+            compose('up','-d','--no-deps','ciclorutas')
         except BaseException:
             # Do not overwrite the original; leave it recoverable even if Docker fails.
             if installed:
-                try:compose('stop','ciclomapa')
+                try:compose('stop','ciclorutas')
                 except Exception:
                     print(f'No se pudo detener el servicio; datos previos en {previous}',file=sys.stderr);raise
                 DATA.rename(BACKUPS/f'data-failed-restore-{stamp()}')
             if moved:previous.rename(DATA)
-            try:compose('up','-d','--no-deps','ciclomapa')
+            try:compose('up','-d','--no-deps','ciclorutas')
             except Exception:pass
             raise
         print(f'Restauración instalada. Datos anteriores: {previous}' if moved else 'Restauración instalada.')

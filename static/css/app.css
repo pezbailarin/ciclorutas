@@ -253,7 +253,7 @@
     [data-theme=dark] .poi-map-popup .leaflet-popup-close-button{color:#e2cda9}
 
 
-/* Ciclomapa 2.0 — visual system, shared by all views. */
+/* Ciclorutas — visual system, shared by all views. */
 :root {--surface:#ffffff;--input:#ffffff;--bg:#edf2ee;--panel:#f6f8f6;--line:#dce5df;--text:#20362d;--muted:#5c7266;--green:#24785d;--green-dark:#153c30;--green-soft:#e5f1e9;--danger:#ae4046;--shadow:0 2px 8px #173b2810;--header-h:58px}
 :root[data-theme=dark] {--bg:#111a17;--panel:#17221e;--surface:#202e28;--input:#17251f;--line:#35483e;--text:#e4eee8;--muted:#a9bfb2;--green:#79cbb0;--green-soft:#29483b;--green-dark:#102b22;--shadow:0 2px 8px #0003}
 body {font-size:14px;letter-spacing:-.012em;background:var(--bg)}

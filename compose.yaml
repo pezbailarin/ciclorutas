@@ -1,8 +1,8 @@
 services:
-  ciclomapa:
+  ciclorutas:
     build: .
-    container_name: ciclomapa
-    user: "${CICLOMAPA_UID:-1000}:${CICLOMAPA_GID:-1000}"
+    container_name: ciclorutas
+    user: "${CICLORUTAS_UID:-1000}:${CICLORUTAS_GID:-1000}"
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -16,7 +16,7 @@ services:
     ports:
       - "8097:8080"
     environment:
-      CICLOMAPA_WARMUP: "${CICLOMAPA_WARMUP:-1}"
+      CICLORUTAS_WARMUP: "${CICLORUTAS_WARMUP:-1}"
       CICLORUTAS_WEATHER: "${CICLORUTAS_WEATHER:-1}"
       TZ: "${TZ:-Europe/Madrid}"
       CICLORUTAS_IMMICH_DARK_STYLE: "${CICLORUTAS_IMMICH_DARK_STYLE-https://tiles.immich.cloud/v1/style/dark.json}"

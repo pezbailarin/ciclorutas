@@ -25,4 +25,4 @@ with os.fdopen(fd, 'w') as f:
 PY
 # Solo descargar, nunca ejecutar sync_endurain.sh.
 python3 "$EXPORT/onelap_fit_export.py" --config "$BASE/config-history.ini"
-echo 'Descarga terminada. Pulsa Actualizar en Ciclomapa.'
+echo 'Descarga terminada. Pulsa Actualizar en Ciclorutas.'

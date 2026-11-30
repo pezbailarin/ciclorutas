@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## 3.0.1 — Unificación del nombre
+
+- Nombre interno, servicio Docker, configuración y respaldos unificados como Ciclorutas.
+- Sin cambios funcionales ni de esquema.
+
 ## 3.0 — Consolidación y preparación para GitHub
 
 - Registro de acontecimientos relevantes en Docker con rotación y límite de tamaño.

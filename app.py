@@ -24,7 +24,7 @@ import xml.etree.ElementTree as ET
 from fit_data import read_fit_messages
 from PIL import Image, ImageOps
 
-VERSION = '3.0'
+VERSION = '3.0.1'
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
 
@@ -1039,7 +1039,7 @@ def start_background_workers():
         jobs = [(weather_loop, 'route-weather')]
         if IMMICH_ENABLED:
             jobs.append((sync_loop, 'immich-sync'))
-        if os.environ.get('CICLOMAPA_WARMUP', '1') != '0':
+        if os.environ.get('CICLORUTAS_WARMUP', '1') != '0':
             jobs.append((warm_overviews, 'overview-warmup'))
         for target, name in jobs:
             threading.Thread(target=target, name=name, daemon=True).start()

@@ -4,9 +4,9 @@ Copia `.env.example` a `.env` si todavía no existe. No sobrescribas tu configur
 
 | Variable | Uso |
 |---|---|
-| `CICLOMAPA_UID`, `CICLOMAPA_GID` | Usuario del contenedor; por defecto 1000. |
+| `CICLORUTAS_UID`, `CICLORUTAS_GID` | Usuario del contenedor; por defecto 1000. |
 | `TZ` | Zona horaria; por defecto Europe/Madrid. |
-| `CICLOMAPA_WARMUP` | 0 desactiva la preparación anticipada de mapas. |
+| `CICLORUTAS_WARMUP` | 0 desactiva la preparación anticipada de mapas. |
 | `CICLORUTAS_WEATHER` | 0 impide nuevas consultas meteorológicas externas; por defecto 1. |
 | `CARTO_API_KEY` | Clave opcional para mapas CARTO, visible en el navegador. |
 | `IMMICH_URL`, `IMMICH_API_KEY` | Servidor de fotos y clave de lectura/descarga. |
@@ -19,9 +19,9 @@ Los archivos pertenecen a dos proyectos distintos y no se deben fusionar:
 
 | Archivo | Finalidad |
 |---|---|
-| `ciclomapa/.env` | Configuración de Ciclorutas: contenedor, mapas, fotografías, meteorología y copias externas. |
+| `ciclorutas/.env` | Configuración de Ciclorutas: contenedor, mapas, fotografías, meteorología y copias externas. |
 | `onelap-fit-export/config.ini` | Configuración principal del descargador de Onelap: cuenta y contraseña, carpeta de descarga, fecha inicial, fichero de seguimiento y acción posterior opcional. Se utiliza para las descargas habituales. |
-| `ciclomapa/config-history.ini` | Configuración independiente para recuperar el historial completo de Onelap. El script `descargar_historial.sh` la crea a partir de `config.ini` si no existe; si existe, la reutiliza. Cambia la carpeta de destino a `fit-history/`, utiliza su propio fichero de seguimiento, elimina el límite de fecha inicial y desactiva la acción posterior. No envía actividades a Endurain. |
+| `ciclorutas/config-history.ini` | Configuración independiente para recuperar el historial completo de Onelap. El script `descargar_historial.sh` la crea a partir de `config.ini` si no existe; si existe, la reutiliza. Cambia la carpeta de destino a `fit-history/`, utiliza su propio fichero de seguimiento, elimina el límite de fecha inicial y desactiva la acción posterior. No envía actividades a Endurain. |
 
 `config-history.ini` solo es necesario para la descarga histórica, no para consultar las rutas ya descargadas. Si cambian las credenciales de Onelap, actualiza ambos archivos INI o elimina `config-history.ini` antes de volver a ejecutar el script de historial (se regenerará desde `config.ini`). Conserva `.onelap-history-state.json` para evitar perder el seguimiento de las descargas históricas.
 
@@ -45,8 +45,8 @@ Los mapas predeterminados son Immich Light y Dark. Requieren WebGL e Internet; s
 
 ```sh
 docker compose ps
-docker compose logs --tail=100 ciclomapa
-docker compose logs -f ciclomapa
+docker compose logs --tail=100 ciclorutas
+docker compose logs -f ciclorutas
 ```
 
 Docker conserva hasta tres archivos de registro de aproximadamente 5 MB cada uno. Los sucesos de aplicación incluyen arranque, detección de rutas, errores de lectura, importación de fotos y cambios de papelera. Los mensajes ordinarios no contienen nombres de actividades, coordenadas ni claves. Los registros de errores internos de las dependencias pueden contener detalles adicionales; revísalos antes de compartirlos. Las copias tienen su propio registro si se redirige la salida del cron. Un estado unhealthy no provoca por sí solo un reinicio automático.
