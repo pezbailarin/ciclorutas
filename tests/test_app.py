@@ -100,6 +100,29 @@ class AppTests(unittest.TestCase):
         self.assertNotIn('PRIVATE-TRACK', messages)
         self.assertNotIn(self.rid, messages)
 
+    def test_manual_gpx_import_and_duplicate(self):
+        raw=b'<gpx><trk><trkseg><trkpt lat="40" lon="0"><ele>20</ele></trkpt><trkpt lat="40.001" lon="0"><ele>25</ele></trkpt></trkseg></trk></gpx>'
+        def upload(preview=False):
+            return self.client.post('/api/import',data={'file':(io.BytesIO(raw),'route.gpx'),'preview':'1' if preview else '0'})
+        self.assertEqual(upload(True).get_json()['status'],'ready')
+        self.assertEqual(list((self.root/'data/imports').iterdir()),[])
+        result=upload().get_json()
+        self.assertEqual(result['status'],'imported')
+        self.assertEqual(upload().get_json()['status'],'duplicate')
+        row=next(r for r in self.listing() if r['filename']=='route.gpx')
+        self.assertEqual(result['id'],row['id'])
+        self.assertFalse(row['personalized'])
+        self.assertIsNone(row['start_time'])
+        self.assertGreater(row['total_distance'],100)
+        profile=self.client.get('/api/routes/'+row['id']+'/elevation').get_json()
+        self.assertIsNone(profile['columns'][2])
+
+    def test_import_rejects_unsafe_xml(self):
+        raw=b'<!DOCTYPE gpx [<!ENTITY x "unsafe">]><gpx>&x;</gpx>'
+        r=self.client.post('/api/import',data={'file':(io.BytesIO(raw),'bad.gpx')})
+        self.assertEqual(r.status_code,400)
+        self.assertEqual(list((self.root/'data/imports').iterdir()),[])
+
     def test_fit_summary_and_profile(self):
         data=self.client.get(self.url).get_json()
         self.assertEqual(data['total_distance'],1000)
@@ -150,6 +173,22 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.put(self.url+'/note',json={'note':'x'*5001}).status_code,400)
         self.client.put(self.url+'/note',json={'note':''})
         self.assertEqual(self.listing()[0]['note'],'')
+
+    def test_personalization_persists_after_manual_metadata_deleted(self):
+        self.assertFalse(self.listing()[0]['personalized'])
+        self.client.get(self.url)
+        self.assertFalse(self.listing()[0]['personalized'])
+        self.assertEqual(self.client.put(self.url+'/note',json={'note':'note'}).status_code,200)
+        self.assertTrue(self.listing()[0]['personalized'])
+        self.client.put(self.url+'/note',json={'note':''})
+        self.assertTrue(self.listing()[0]['personalized'])
+
+    def test_manual_poi_personalizes_route(self):
+        self.assertFalse(self.listing()[0]['personalized'])
+        pid=self.poi().get_json()['id']
+        self.assertTrue(self.listing()[0]['personalized'])
+        self.client.delete('/api/poi/'+pid)
+        self.assertTrue(self.listing()[0]['personalized'])
 
     def test_poi_validation_and_edit(self):
         self.assertEqual(self.poi(lat='91').status_code,400)
@@ -230,6 +269,7 @@ class AppTests(unittest.TestCase):
         photo=io.BytesIO(); Image.new('RGB',(10,10),'blue').save(photo,'JPEG')
         with patch.object(self.m,'immich_assets',return_value=[asset]), patch.object(self.m,'immich_request',return_value=photo.getvalue()) as fetch:
             self.assertEqual(self.m.sync_route(self.rid,route),1)
+            self.assertFalse(self.listing()[0]['personalized'])
             self.assertEqual(self.m.sync_route(self.rid,route),0)
             row=next(p for p in self.client.get('/api/poi').get_json() if p['route']==self.rid)
             self.client.delete('/api/poi/'+row['id'])

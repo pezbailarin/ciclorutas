@@ -2,6 +2,7 @@
 !Dockerfile
 !app.py
 !fit_data.py
+!activity_xml.py
 !gunicorn_conf.py
 !fetch_leaflet.py
 !fetch_maplibre.py

@@ -64,6 +64,14 @@ class BackupTests(unittest.TestCase):
             with contextlib.closing(sqlite3.connect(self.data/'map.sqlite')) as db:
                 self.assertEqual(db.execute(f'SELECT count(*) FROM {table}').fetchone()[0],1)
 
+    def test_imported_original_in_backup(self):
+        folder=self.data/'imports'; folder.mkdir()
+        name='a'*64+'--route.gpx'; (folder/name).write_bytes(b'original activity')
+        (folder/'.temporary.gpx').write_bytes(b'incomplete')
+        dest,_=self.extract(self.archive())
+        self.assertEqual((dest/'data/imports'/name).read_bytes(),b'original activity')
+        self.assertFalse((dest/'data/imports/.temporary.gpx').exists())
+
     def test_missing_photo_is_recorded(self):
         (self.data/'photos/test.jpg').unlink()
         dest,count = self.extract(self.archive())

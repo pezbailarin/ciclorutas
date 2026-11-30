@@ -13,7 +13,7 @@ Tu archivo personal de rutas en bicicleta. Consulta tus recorridos en un mapa, a
 
 ## Instalación
 
-Necesitas un equipo Linux con Docker Compose, Python 3 (para las copias) y archivos de actividades FIT. Una Raspberry Pi es suficiente. No es obligatorio utilizar un GEOID ni Endurain.
+Necesitas un equipo Linux con Docker Compose, Python 3 (para las copias) y archivos de actividades FIT, GPX o TCX. Una Raspberry Pi es suficiente. No es obligatorio utilizar un GEOID ni Endurain.
 
 Descarga el proyecto y abre una terminal en su carpeta. Ejecuta:
 
@@ -23,7 +23,7 @@ cp -n .env.example .env
 chmod 600 .env
 ```
 
-Comprueba `id -u` e `id -g`. Si no son 1000, ajusta los dos valores correspondientes en `.env`. La carpeta `data` debe ser escribible por ese usuario. Coloca tus archivos FIT en `fit-history/`, o configura tu carpeta de sincronización según [Configuración](CONFIGURACION.md).
+Comprueba `id -u` e `id -g`. Si no son 1000, ajusta los dos valores correspondientes en `.env`. La carpeta `data` debe ser escribible por ese usuario. Importa archivos desde Mis rutas, colócalos en `fit-history/`, o configura tu carpeta de sincronización según [Configuración](CONFIGURACION.md).
 
 ```sh
 docker compose up -d --build

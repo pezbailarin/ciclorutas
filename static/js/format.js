@@ -41,6 +41,12 @@
       return `${hours} h ${String(minutes).padStart(2, '0')} min ${String(secs).padStart(2, '0')} s`;
     }
 
+    function compactTime(seconds) {
+      if (!Number.isFinite(seconds)) return '—';
+      const total = Math.max(0, Math.round(seconds));
+      return [Math.floor(total/3600), Math.floor(total/60)%60, total%60].map(n=>String(n).padStart(2,'0')).join(':');
+    }
+
     function sortValue(route, field) {
       if (field === 'date') return route.start_time ? Date.parse(route.start_time) : null;
       if (field === 'distance') return route.total_distance ?? null;
@@ -65,5 +71,5 @@
       };
     }
 
-    Object.assign(namespace, { fmtDate, ridingTime, formatDistanceKm, formatDistanceKmInt, formatSimple, formatSpeed, formatDuration, routeComparator });
+    Object.assign(namespace, { fmtDate, ridingTime, formatDistanceKm, formatDistanceKmInt, formatSimple, formatSpeed, formatDuration, compactTime, routeComparator });
 })(globalThis.Ciclorutas ||= {});

@@ -6,7 +6,7 @@ COPY static/vendor/leaflet/ static/vendor/leaflet/
 RUN python fetch_leaflet.py
 COPY fetch_maplibre.py .
 RUN python fetch_maplibre.py
-COPY app.py fit_data.py gunicorn_conf.py .
+COPY app.py fit_data.py activity_xml.py gunicorn_conf.py .
 COPY templates templates
 COPY static static
 USER 1000:1000

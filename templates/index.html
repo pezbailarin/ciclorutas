@@ -28,7 +28,8 @@
   <main data-view="map">
     <aside class="left">
       <div class="left-head">
-        <h2 id="listTitle">Mis rutas</h2>
+        <h2 id="listTitle" class="sr-only">Mis rutas</h2>
+        <div id="totals" class="totals"></div>
       <div class="icon-row">
         <button id="all" class="icon-btn" title="Mostrar todas las rutas o volver a una sola ruta">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span class="sr-only">Todas las rutas</span>
@@ -36,7 +37,8 @@
         <button type="button" id="heatToggle" class="icon-btn heat-toggle" title="Mapa de calor" aria-label="Mapa de calor" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c-5 0-8-3-8-7 0-4 3-6 5-9 0 3 2 4 2 4 3-3 3-6 2-8 5 4 7 9 7 13 0 4-3 7-8 7z"/></svg><span class="sr-only">Mapa de calor</span></button>
         <button type="button" id="calendarToggle" class="icon-btn" title="Calendario de actividades" aria-label="Calendario de actividades" aria-expanded="false" aria-controls="routeCalendar" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg></button>
         <button type="button" id="immichSync" class="icon-btn" hidden title="Buscar fotos en Immich" aria-label="Buscar fotos en Immich"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="15" height="15" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12M6 15l5-5 4 4 3-3 3 3"/><circle cx="16" cy="7" r="1"/></svg></button>
-        <button id="refresh" class="icon-btn" title="Actualizar listado: volver a leer los FIT locales">
+        <button id="importToggle" class="icon-btn" title="Importar actividades" aria-label="Importar actividades"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg></button>
+        <button id="refresh" class="icon-btn" title="Actualizar listado de actividades">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5"/></svg><span class="sr-only">Actualizar listado</span>
         </button>
         <button id="trash" class="icon-btn" title="Abrir la papelera o volver a Mis rutas">
@@ -44,7 +46,6 @@
         </button>
       </div>
       </div>
-      <div id="totals" class="totals"></div>
       <div class="stack">
         <div class="route-search-bar">
           <input id="search" aria-label="Buscar rutas" placeholder="Buscar rutas, notas o POI">
@@ -86,6 +87,13 @@
     <button type="button" data-view="details" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Detalles</button>
   </nav>
 
+  <dialog id="importDialog" aria-labelledby="importTitle">
+    <h2 id="importTitle">Importar actividades</h2>
+    <div id="importDrop" class="import-drop">Arrastra aquí tus archivos FIT, GPX o TCX<br><input id="importFiles" type="file" accept=".fit,.gpx,.tcx" multiple></div>
+    <p>Hasta 32 MB por archivo. Los duplicados exactos se omiten.</p>
+    <div id="importResults" role="status"></div>
+    <div class="dialog-actions"><button id="importCancel">Cerrar</button><button id="importApply" class="primary" disabled>Importar</button></div>
+  </dialog>
   <dialog id="statsDialog" aria-labelledby="statsTitle">
     <div class="stats-head"><h2 id="statsTitle">Estadísticas</h2><form method="dialog"><button autofocus aria-label="Cerrar estadísticas">×</button></form></div>
     <p class="muted tiny">Historial de rutas activas · independiente de los filtros del listado.</p>

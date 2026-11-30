@@ -2,7 +2,7 @@
 
 ## Explorar las rutas
 
-Selecciona una actividad en el listado para ver su trazado, estadísticas y perfil. Puedes buscar por nombre, fecha, anotaciones o puntos de interés, y ordenar por los criterios disponibles. El calendario filtra por día o mes; vuelve a pulsar su control activo para quitar el filtro. El botón Actualizar vuelve a leer las actividades disponibles.
+Selecciona una actividad en el listado para ver su trazado, estadísticas y perfil. El título y la distancia de las rutas aún no personalizadas aparecen en gris hasta que cambies su nombre, añadas una anotación o edites un punto de interés. Las fotos automáticas no cambian este estado. Puedes buscar por nombre, fecha, anotaciones o puntos de interés, y ordenar por los criterios disponibles. El calendario filtra por día o mes; vuelve a pulsar su control activo para quitar el filtro. El botón Actualizar vuelve a leer las actividades disponibles.
 
 En el ordenador, las flechas izquierda y derecha permiten pasar a la ruta anterior o siguiente cuando no estás escribiendo ni manipulando el mapa. En el móvil, usa las pestañas Rutas, Mapa y Detalles.
 
@@ -18,7 +18,7 @@ Edita el título y la anotación de una ruta desde Detalles. El icono de nota de
 
 Pulsa Añadir POI y elige un lugar en el mapa, o pulsa directamente sobre el trazado (mantén pulsado en el móvil). Escribe el nombre y la descripción, elige una categoría y añade una foto si quieres. El modo Automático selecciona Fotografía cuando hay una imagen y General en otro caso. Puedes utilizar las coordenadas de una foto que tenga ubicación registrada.
 
-Para mover un punto existente, edítalo, pulsa Situar en mapa, arrástralo, pulsa Usar ubicación y guarda. Cancelar conserva la ubicación original. Los puntos de otras rutas pueden mostrarse desde el control correspondiente del mapa. Las fotografías se pueden ampliar pulsando sobre ellas.
+Para mover un punto existente, edítalo, pulsa Situar en mapa, arrástralo, pulsa Usar ubicación y guarda. Cancelar conserva la ubicación original. Los puntos de otras rutas pueden mostrarse desde Mapa → Capas adicionales. Las fotografías se pueden ampliar pulsando sobre ellas.
 
 Si has conectado Immich, las fotos con ubicación tomadas durante la salida y cerca de su trazado pueden aparecer automáticamente. El botón de búsqueda de fotos permite revisar también el historial.
 
@@ -35,3 +35,11 @@ Exporta una ruta mediante GPX para utilizarla en otras aplicaciones. Incluye el 
 La papelera permite recuperar actividades ocultas. La eliminación definitiva borra los datos asociados de Ciclorutas, pero no los archivos FIT originales ni las fotos originales de Immich. No renombres tus FIT: la aplicación utiliza sus nombres para identificar las actividades.
 
 Consulta [Copias de seguridad](RESPALDOS.md) para proteger tus recuerdos y [Configuración](CONFIGURACION.md) para conectar otros servicios.
+
+## Importar actividades
+
+Pulsa el icono de subida en la cabecera del listado. Selecciona o arrastra uno o varios archivos FIT, GPX o TCX (hasta 32 MB por archivo). Revisa el resultado y pulsa Importar. Si todos los archivos se cargan correctamente, se abre la actividad más reciente y se cierra la ventana. Los duplicados se muestran en ámbar y los errores en rojo; si hay incidencias, la ventana permanece abierta. Los archivos idénticos se omiten, incluso si tienen otro nombre. Un mismo recorrido exportado en distintos formatos puede aparecer dos veces. Si el archivo carece de fecha, aparecerá sin fecha y no contará en estadísticas por fechas. Los GPX de itinerarios sin tiempos no tendrán velocidad ni duración. Los originales se conservan y no se envían a Endurain.
+
+## Telemetría en ruta
+
+En Mapa → Capas adicionales activa Telemetría en ruta. Recorre el trazado o el perfil con el ratón; en móvil toca un punto del trazado. El panel conserva el último punto y muestra solo los datos disponibles. La pendiente se estima sobre un tramo cercano y el icono meteorológico representa la ruta completa.

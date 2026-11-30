@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local backup/restore, Python standard library only. Run as the service UID."""
 import contextlib
+import re
 import datetime
 import fcntl
 import hashlib
@@ -56,7 +57,7 @@ def verify_extract(archive, dest):
         seen = set()
         for m in tar:
             p = Path(m.name)
-            if not m.isfile() or m.name in seen or not (m.name in ('manifest.json','data/map.sqlite') or (len(p.parts)==3 and p.parts[:2]==('data','photos') and p.name not in ('.','..') and m.name=='data/photos/'+p.name)):
+            if not m.isfile() or m.name in seen or not (m.name in ('manifest.json','data/map.sqlite') or (len(p.parts)==3 and p.parts[:2]==('data','imports') and re.fullmatch(r'[0-9a-f]{64}--[\w. -]+\.(fit|gpx|tcx)',p.name) and m.name=='data/imports/'+p.name) or (len(p.parts)==3 and p.parts[:2]==('data','photos') and p.name not in ('.','..') and m.name=='data/photos/'+p.name)):
                 raise ValueError(f'Entrada no permitida: {m.name}')
             seen.add(m.name)
             target = dest / p
@@ -76,7 +77,7 @@ def verify_extract(archive, dest):
     missing = manifest.get('missing_photos', [])
     if not isinstance(missing,list) or any(not isinstance(n,str) for n in missing) or len(set(missing)) != len(missing) or not set(missing) <= names:
         raise ValueError('Lista de fotos ausentes inválida')
-    if set(files) != {'data/map.sqlite'} | {'data/photos/'+n for n in names-set(missing)}:
+    if {n for n in files if not n.startswith('data/imports/')} != {'data/map.sqlite'} | {'data/photos/'+n for n in names-set(missing)}:
         raise ValueError('Las fotos no coinciden con SQLite')
     if missing: print(f'ADVERTENCIA: copia con {len(missing)} fotos ausentes: '+', '.join(missing),file=sys.stderr)
     (dest/'data/photos').mkdir(exist_ok=True)
@@ -107,6 +108,11 @@ def backup():
                 # Images are immutable; link under lock, compress after releasing it.
                 try: os.link(src,photos/name)
                 except OSError: shutil.copy2(src,photos/name)
+            if (DATA/'imports').exists():
+                imported = stage/'data/imports'; imported.mkdir()
+                for src in (DATA/'imports').iterdir():
+                    if src.is_file() and not src.is_symlink() and re.fullmatch(r'[0-9a-f]{64}--[\w. -]+\.(fit|gpx|tcx)',src.name):
+                        shutil.copy2(src,imported/src.name)
         # Only the detached snapshot is modified, outside the photo lock.
         with contextlib.closing(sqlite3.connect(target)) as dst:
             tables = {r[0] for r in dst.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -179,7 +185,7 @@ def compose(*args):
 def restore():
     archives=sorted(BACKUPS.glob(PATTERN),reverse=True)
     if not archives: raise ValueError('No hay copias en backups/')
-    print('Se verificará la copia, se detendrá Ciclorutas y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nLos FIT, Endurain, Immich y .env no se modifican.')
+    print('Se verificará la copia, se detendrá Ciclorutas y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nLos archivos sincronizados, Endurain, Immich y .env no se modifican. Las importaciones manuales se restauran con data/')
     for i,p in enumerate(archives,1): print(f'{i}. {p.name} ({p.stat().st_size/1048576:.1f} MiB)')
     choice=input('Número de copia (Enter cancela): ').strip()
     if not choice:return

@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 3.1–3.1.1 — Importación y telemetría
+
+- Importación manual de FIT, GPX y TCX, conservando originales y detectando duplicados exactos.
+- Telemetría en ruta, activable en capas adicionales.
+- Respaldos de archivos importados y pruebas de regresión.
+- Refinamiento de la cabecera, capas, telemetría e importación; identificación de rutas pendientes de personalizar.
+
 ## 3.0.1 — Unificación del nombre
 
 - Nombre interno, servicio Docker, configuración y respaldos unificados como Ciclorutas.

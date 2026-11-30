@@ -1,5 +1,4 @@
 # Private data and credentials (never commit)
-IMMICH_KEY
 .env
 .env.*
 !.env.example

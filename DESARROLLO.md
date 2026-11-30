@@ -37,3 +37,5 @@ gh repo create ciclorutas --private --source=. --remote=origin --push
 ```
 
 Si Git solicita nombre y correo, configura tu identidad con `git config user.name` y `git config user.email`. Para futuras actualizaciones, revisa y añade los cambios, confirma con `git commit` y ejecuta `git push`. Etiqueta las publicaciones estables con `git tag` y `git push origin --tags`. Nunca subas credenciales ni datos de producción.
+
+La lectura de GPX y TCX se adapta al modelo de registros compartido mediante `activity_xml.py`. Los originales importados se guardan bajo `data/imports/` y se incluyen en el respaldo verificado.
