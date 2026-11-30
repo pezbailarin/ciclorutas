@@ -1,0 +1,69 @@
+// Ciclorutas — format
+(function (namespace) {
+    "use strict";
+    function fmtDate(route) {
+      if (!route.start_time) return route.filename;
+      const d = new Date(route.start_time);
+      return d.toLocaleString('es-ES', {year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    }
+
+    function ridingTime(route) {
+      return route.total_timer_time ?? null;
+    }
+
+    function formatDistanceKm(meters, digits = 1) {
+      if (typeof meters !== 'number' || !Number.isFinite(meters)) return '—';
+      return (meters / 1000).toLocaleString('es-ES', {minimumFractionDigits: digits, maximumFractionDigits: digits}) + ' km';
+    }
+
+    function formatDistanceKmInt(meters) {
+      if (typeof meters !== 'number' || !Number.isFinite(meters)) return '—';
+      return Math.round(meters / 1000).toLocaleString('es-ES') + ' km';
+    }
+
+    function formatSimple(value, unit, digits = 0) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+      return value.toLocaleString('es-ES', {minimumFractionDigits: digits, maximumFractionDigits: digits}) + ' ' + unit;
+    }
+
+    function formatSpeed(value) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+      return (value * 3.6).toLocaleString('es-ES', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' km/h';
+    }
+
+    function formatDuration(seconds, showSeconds = true) {
+      if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '—';
+      seconds = Math.round(seconds);
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const secs = seconds % 60;
+      if (!showSeconds) return `${hours} h ${String(minutes).padStart(2, '0')} min`;
+      return `${hours} h ${String(minutes).padStart(2, '0')} min ${String(secs).padStart(2, '0')} s`;
+    }
+
+    function sortValue(route, field) {
+      if (field === 'date') return route.start_time ? Date.parse(route.start_time) : null;
+      if (field === 'distance') return route.total_distance ?? null;
+      if (field === 'ascent') return route.total_ascent ?? null;
+      return ridingTime(route);
+    }
+
+    function routeComparator(order) {
+      const [field, direction] = order.split(':');
+      return (a, b) => {
+        const x = sortValue(a, field), y = sortValue(b, field);
+        if (x === null && y !== null) return 1;
+        if (y === null && x !== null) return -1;
+        if (x !== null && y !== null && x !== y) return direction === 'asc' ? x - y : y - x;
+        const da = sortValue(a, 'date'), db = sortValue(b, 'date');
+        if (da !== db) {
+          if (da === null) return 1;
+          if (db === null) return -1;
+          return db - da;
+        }
+        return (a.filename || '').localeCompare(b.filename || '', 'es') || a.id.localeCompare(b.id);
+      };
+    }
+
+    Object.assign(namespace, { fmtDate, ridingTime, formatDistanceKm, formatDistanceKmInt, formatSimple, formatSpeed, formatDuration, routeComparator });
+})(globalThis.Ciclorutas ||= {});

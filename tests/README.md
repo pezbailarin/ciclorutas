@@ -1,0 +1,13 @@
+# Pruebas de regresión
+
+Desde la carpeta del proyecto, ejecuta `bash test.sh`. Se construye la imagen actual, sin detener el contenedor en servicio, y se ejecuta `unittest` en un contenedor desechable sin red. Solo se montan los tests y el módulo de copias, ambos en lectura. No se utiliza el `.env` dentro del contenedor de pruebas, ni los volúmenes de producción. Las rutas de datos se configuran antes de importar la aplicación; todos los hilos quedan desactivados. Los FIT se generan en directorios temporales con coordenadas y datos ficticios.
+
+`bash test.sh --backup-only` ejecuta las pruebas de respaldo sin dependencias de terceros. La restauración mueve directorios temporales reales pero simula las llamadas a Docker. Se comprueban restauración correcta, cancelación, reversión ante fallo de arranque, conservación de datos, hashes, rutas maliciosas, fotos ausentes, retención y destino externo no montado.
+
+Las pruebas de aplicación comprueban migración de POI, HTTP, FIT, perfil, deduplicación, distancia cero, nombres, anotaciones, POI, fotos, papelera, GPX, trazados, meteorología e importación Immich simulada. No prueban la interfaz en un navegador ni servicios externos reales. La construcción inicial puede necesitar Internet para descargar dependencias verificadas; el contenedor de pruebas no dispone de red.
+
+El código de producción conserva sus directorios y comportamiento por defecto. No utilizar las variables de aislamiento de las pruebas en el servicio normal.
+
+Una ejecución con errores devuelve un código distinto de cero. No publicar una versión hasta revisar los errores. No ejecutar restauraciones reales como parte de una prueba.
+
+Las pruebas de Python incluyen registro de eventos sin datos de rutas, reutilización e invalidación de la lectura FIT y arranque explícito e idempotente de las tareas auxiliares (25 pruebas de Python en total). Si tienes Node.js instalado, `node tests/test_frontend.cjs` comprueba las utilidades de formato, perfil y API pública de los módulos sin navegador. Esta prueba no forma parte del contenedor Python y no simula Leaflet ni el DOM.

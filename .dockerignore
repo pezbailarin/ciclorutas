@@ -1,0 +1,15 @@
+*
+!Dockerfile
+!app.py
+!fit_data.py
+!gunicorn_conf.py
+!fetch_leaflet.py
+!fetch_maplibre.py
+!templates/
+!templates/**
+!static/
+!static/**
+
+# Copias locales: nunca se incluyen en la imagen.
+backups/
+data-backup-*/

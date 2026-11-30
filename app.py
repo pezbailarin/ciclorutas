@@ -1,0 +1,1045 @@
+from flask import Flask, jsonify, request, render_template, send_from_directory, abort, send_file
+from pathlib import Path
+import os
+import sqlite3
+import fcntl
+from functools import wraps
+from contextlib import contextmanager
+import math
+import logging
+import hashlib
+import json
+import uuid
+import gzip
+import threading
+import time
+import datetime
+import io
+import re
+import urllib.request
+import urllib.error
+import urllib.parse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+import xml.etree.ElementTree as ET
+from fit_data import read_fit_messages
+from PIL import Image, ImageOps
+
+VERSION = '3.0'
+POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
+POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
+
+def poi_type(row):
+    return row['category'] if row['category'] in POI_TYPES else ('photo' if row['photo'] else 'general')
+
+try:
+    LOCAL_ZONE = ZoneInfo(os.environ.get('TZ', 'Europe/Madrid'))
+except (ZoneInfoNotFoundError, ValueError):
+    LOCAL_ZONE = ZoneInfo('Europe/Madrid')
+MONTHS = ('enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre')
+
+def default_route_name(route):
+    try:
+        d = route_local_date(route)
+        if d is None: return route['filename']
+        return f'Salida del {d.day} de {MONTHS[d.month-1]}'
+    except (KeyError, ValueError, TypeError):
+        return route['filename']
+
+def route_local_date(route):
+    try:
+        d = datetime.datetime.fromisoformat(route['start_time'])
+        if d.tzinfo is None: d = d.replace(tzinfo=datetime.timezone.utc)
+        return d.astimezone(LOCAL_ZONE)
+    except (KeyError, TypeError, ValueError): return None
+
+def automatic_names(routes, custom):
+    groups = {}; result = {}
+    for route in routes:
+        rid = route['id']
+        if rid in custom: continue
+        result[rid] = default_route_name(route)
+        d = route_local_date(route)
+        if d: groups.setdefault(d.date(), []).append((d,rid))
+    for group in groups.values():
+        if len(group) < 2: continue
+        minutes = {}
+        for d,rid in group: minutes.setdefault(d.strftime('%H:%M'), []).append((d,rid))
+        for minute, items in minutes.items():
+            for i,(d,rid) in enumerate(sorted(items),1):
+                result[rid] += ' · '+minute + (f' ({i})' if len(items)>1 else '')
+    return result
+
+def resolved_route_name(route):
+    files = all_route_files()
+    with db() as conn:
+        custom = dict(conn.execute('SELECT id,name FROM route_names'))
+        summaries = {r['id']:json.loads(r['payload']) for r in conn.execute('SELECT id,payload FROM route_summary') if r['id'] in files}
+    rid = route['id']
+    if rid in custom: return custom[rid]
+    summaries[rid] = route
+    # Listing normally populates the summaries; fill only missing entries on direct access.
+    for key,path in files.items():
+        if key not in summaries and key not in custom:
+            try: summaries[key] = compact_summary(key,path)
+            except Exception: pass
+    return automatic_names([r for r in summaries.values() if not r.get('zero_distance')],custom).get(rid,default_route_name(route))
+
+app = Flask(__name__)
+app.logger.setLevel(logging.INFO)
+# Log only fixed event names, counts and exception classes, never payloads.
+_logged_fit_errors = set()
+_last_logged_files = None
+_fit_error_lock = threading.Lock()
+
+def log_fit_error(route_id, exc):
+    with _fit_error_lock:
+        key = (route_id, type(exc).__name__)
+        if key in _logged_fit_errors:
+            return
+        if len(_logged_fit_errors) >= 1024:
+            _logged_fit_errors.clear()
+        _logged_fit_errors.add(key)
+    app.logger.warning('event=fit_read_failed error=%s', type(exc).__name__)
+
+app.config['MAX_CONTENT_LENGTH'] = 25 * 1024 * 1024
+
+@app.after_request
+def compress_json(response):
+    if response.mimetype == 'application/json' and not response.direct_passthrough and not response.headers.get('Content-Encoding'):
+        response.vary.add('Accept-Encoding')
+        if request.accept_encodings['gzip'] > 0 and len(response.get_data()) >= 4096:
+            data = gzip.compress(response.get_data(), compresslevel=3, mtime=0)
+            response.set_data(data)
+            response.headers['Content-Encoding'] = 'gzip'
+    return response
+
+
+FIT = Path(os.environ.get('CICLORUTAS_FIT_DIR', '/fits'))
+HISTORY = Path(os.environ.get('CICLORUTAS_HISTORY_DIR', '/history'))
+DATA = Path(os.environ.get('CICLORUTAS_DATA_DIR', '/data'))
+BACKGROUND_ENABLED = os.environ.get('CICLORUTAS_BACKGROUND', '1') != '0'
+DATA.mkdir(exist_ok=True)
+PHOTOS = DATA / 'photos'
+PHOTOS.mkdir(exist_ok=True)
+
+
+@contextmanager
+def photo_lock():
+    # Shared with the host backup utility; never hold across Immich downloads.
+    with (DATA / '.photo-backup.lock').open('a+b') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def photo_write(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with photo_lock():
+            return fn(*args, **kwargs)
+    return wrapped
+
+
+@contextmanager
+def db():
+    conn = sqlite3.connect(DATA / 'map.sqlite', timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+with db() as conn:
+    conn.execute('PRAGMA journal_mode=WAL')
+    conn.execute('CREATE TABLE IF NOT EXISTS route_summary (id TEXT PRIMARY KEY, stamp TEXT NOT NULL, payload TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS route_overview (id TEXT PRIMARY KEY, stamp TEXT NOT NULL, payload TEXT NOT NULL)')
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS poi ('
+        'id TEXT PRIMARY KEY, route TEXT NOT NULL, lat REAL, lon REAL, '
+        'name TEXT, note TEXT, photo TEXT)'
+    )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS cache ('
+        'id TEXT PRIMARY KEY, stamp TEXT, payload TEXT)'
+    )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS route_names ('
+        'id TEXT PRIMARY KEY, name TEXT NOT NULL)'
+    )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS route_notes ('
+        'id TEXT PRIMARY KEY, note TEXT NOT NULL)'
+    )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS hidden_routes ('
+        'id TEXT PRIMARY KEY)'
+    )
+
+
+with db() as conn:
+    conn.execute("CREATE TABLE IF NOT EXISTS purged_routes (id TEXT PRIMARY KEY)")
+
+with db() as conn:
+    if 'category' not in {r[1] for r in conn.execute('PRAGMA table_info(poi)')}:
+        conn.execute("ALTER TABLE poi ADD COLUMN category TEXT NOT NULL DEFAULT 'auto'")
+    conn.execute('CREATE INDEX IF NOT EXISTS poi_route_idx ON poi(route)')
+    conn.execute('CREATE TABLE IF NOT EXISTS route_weather (id TEXT PRIMARY KEY, stamp TEXT NOT NULL, payload TEXT NOT NULL, retry REAL NOT NULL DEFAULT 0)')
+    conn.execute('CREATE TABLE IF NOT EXISTS fit_hash (path TEXT PRIMARY KEY, stamp TEXT NOT NULL, digest TEXT NOT NULL)')
+
+def hidden_ids():
+    with db() as conn:
+        return {row[0] for row in conn.execute('SELECT id FROM hidden_routes')}
+
+
+def route_name(route_id, default_name):
+    with db() as conn:
+        row = conn.execute('SELECT name FROM route_names WHERE id=?', (route_id,)).fetchone()
+    return row[0] if row else default_name
+
+
+def route_note(route_id):
+    with db() as conn:
+        row = conn.execute('SELECT note FROM route_notes WHERE id=?', (route_id,)).fetchone()
+    return row[0] if row else ''
+
+
+def poi_flags_map(include_hidden=False):
+    query = (
+        'SELECT route, '
+        'MAX(CASE WHEN COALESCE(photo, "") <> "" THEN 1 ELSE 0 END) AS has_photo, '
+        'MAX(CASE WHEN COALESCE(photo, "") = "" THEN 1 ELSE 0 END) AS has_text_only '
+        'FROM poi'
+    )
+    if not include_hidden:
+        query += ' WHERE route NOT IN (SELECT id FROM hidden_routes)'
+    query += ' GROUP BY route'
+    with db() as conn:
+        rows = conn.execute(query).fetchall()
+    return {
+        row['route']: {
+            'poi_has_photo': bool(row['has_photo']),
+            'poi_text_only': bool(row['has_text_only']),
+        }
+        for row in rows
+    }
+
+
+_inventory_lock = threading.RLock()
+_inventory = None
+
+def invalidate_inventory():
+    global _inventory
+    with _inventory_lock:
+        _inventory = None
+
+def directory_stamp(folder):
+    try: return folder.stat().st_mtime_ns
+    except OSError: return None
+
+def all_route_files(include_hidden=False):
+    global _inventory, _last_logged_files
+    with _inventory_lock:
+        dirs = tuple(directory_stamp(p) for p in (HISTORY, FIT))
+        now = time.monotonic()
+        if _inventory is None or _inventory[0] != dirs or now - _inventory[1] >= 15:
+            files, hidden = _scan_route_files()
+            if _last_logged_files is not None:
+                added = len(set(files) - _last_logged_files)
+                if added:
+                    app.logger.info('event=routes_discovered count=%d', added)
+            _last_logged_files = set(files)
+            _inventory = (dirs, now, files, hidden)
+        _, _, files, hidden = _inventory
+        return {rid:path for rid,path in files.items() if include_hidden or rid not in hidden}
+
+def _scan_route_files():
+    files = {
+        hashlib.sha256(path.name.encode()).hexdigest()[:24]: path
+        for folder in (HISTORY, FIT)
+        for path in sorted(folder.glob('*.fit'))
+    }
+    with db() as conn:
+        purged = {row[0] for row in conn.execute("SELECT id FROM purged_routes")}
+        hidden = {row[0] for row in conn.execute("SELECT id FROM hidden_routes")}
+        protected = {row[0] for row in conn.execute("SELECT id FROM route_names UNION SELECT id FROM route_notes UNION SELECT route FROM poi UNION SELECT route FROM immich_imports")} | hidden | purged
+        known = {row[0] for row in conn.execute('SELECT id FROM route_summary')}
+        hashes = {row['path']: (row['stamp'], row['digest']) for row in conn.execute('SELECT * FROM fit_hash')}
+    groups = {}; updates = []
+    for rid, path in files.items():
+        try:
+            stamp = fit_stamp(path); key = str(path)
+            cached = hashes.get(key)
+            if cached and cached[0] == stamp: digest = cached[1]
+            else:
+                with path.open('rb') as f: digest = hashlib.file_digest(f, 'sha256').hexdigest()
+                if fit_stamp(path) != stamp: raise OSError('FIT changed')
+                updates.append((key, stamp, digest))
+            groups.setdefault(digest, []).append(rid)
+        except OSError:
+            groups.setdefault('unreadable:'+rid, []).append(rid)
+    if updates:
+        with db() as conn: conn.executemany('INSERT OR REPLACE INTO fit_hash VALUES (?,?,?)', updates)
+    keep = set()
+    for ids in groups.values():
+        owned = [rid for rid in ids if rid in protected]
+        if owned: keep.update(owned)  # Never hide two independently annotated copies.
+        else: keep.add(min(ids, key=lambda rid: (rid not in known, files[rid].parent != FIT, files[rid].name)))
+    return {rid:path for rid,path in files.items() if rid in keep and rid not in purged}, hidden
+
+
+def fit_stamp(path):
+    st = path.stat()
+    return f"v3:{st.st_mtime_ns}:{st.st_size}"
+
+def parse_fit(route_id, path):
+    stamp = fit_stamp(path)
+    with db() as conn:
+        row = conn.execute(
+            'SELECT payload FROM cache WHERE id=? AND stamp=?',
+            (route_id, stamp)
+        ).fetchone()
+    if row:
+        return json.loads(row[0])
+
+    points = []
+    summary = {}
+    session_distances = []
+    record_movement = False
+    wanted = (
+        'start_time', 'total_distance', 'total_timer_time', 'total_elapsed_time',
+        'total_moving_time', 'avg_speed', 'enhanced_avg_speed', 'max_speed',
+        'enhanced_max_speed', 'avg_heart_rate', 'max_heart_rate', 'avg_cadence',
+        'max_cadence', 'total_ascent', 'total_descent', 'total_calories',
+        'avg_power', 'max_power'
+    )
+
+    for message_name, values in read_fit_messages(path):
+        if message_name == 'record':
+            distance = values.get('distance')
+            if isinstance(distance, (int, float)) and distance > 0:
+                record_movement = True
+            lat = values.get('position_lat')
+            lon = values.get('position_long')
+            if lat is not None and lon is not None:
+                lat = lat * 180 / 2**31
+                lon = lon * 180 / 2**31
+                if abs(lat) <= 90 and abs(lon) <= 180:
+                    points.append([lat, lon])
+        elif message_name == 'session':
+            session_distances.append(values.get('total_distance'))
+            for key in wanted:
+                value = values.get(key)
+                if isinstance(value, datetime.datetime):
+                    if value.tzinfo is None:
+                        value = value.replace(tzinfo=datetime.timezone.utc)
+                    value = value.isoformat()
+                summary[key] = value
+
+    zero_distance = bool(session_distances) and all(d == 0 for d in session_distances) and not record_movement
+    result = {'id': route_id, 'filename': path.name, 'points': points, 'zero_distance': zero_distance, **summary}
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not conn.execute('SELECT 1 FROM purged_routes WHERE id=?',(route_id,)).fetchone():
+            conn.execute('INSERT OR REPLACE INTO cache VALUES (?,?,?)',(route_id, stamp, json.dumps(result)))
+    return result
+
+
+def compact_summary(route_id, path):
+    stamp = fit_stamp(path)
+    with db() as conn:
+        row = conn.execute('SELECT payload FROM route_summary WHERE id=? AND stamp=?', (route_id, stamp)).fetchone()
+    if row:
+        return json.loads(row[0])
+    route = parse_fit(route_id, path)
+    summary = {k: v for k, v in route.items() if k != 'points'}
+    with db() as conn:
+        conn.execute('INSERT OR REPLACE INTO route_summary VALUES (?,?,?)', (route_id, stamp, json.dumps(summary)))
+    return summary
+
+
+def projected(point):
+    lat, lon = point
+    lat = max(-85.0511287798, min(85.0511287798, lat))
+    return (6378137 * math.radians(lon), 6378137 * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
+
+
+def simplify(points, xy, tolerance=12):
+    # Iterative Douglas-Peucker in projected metres, preserving endpoints.
+    if len(points) < 3:
+        return points
+    keep = {0, len(points)-1}; stack = [(0, len(points)-1)]
+    while stack:
+        a, b = stack.pop(); x, y = xy[a]; u, v = xy[b]; dx, dy = u-x, v-y
+        length = dx*dx+dy*dy; best = tolerance*tolerance; index = None
+        for i in range(a+1,b):
+            px, py = xy[i]; t = max(0,min(1,((px-x)*dx+(py-y)*dy)/length)) if length else 0
+            d = (px-x-t*dx)**2+(py-y-t*dy)**2
+            if d > best: best, index = d, i
+        if index is not None:
+            keep.add(index); stack.extend(((a,index),(index,b)))
+    return [points[i] for i in sorted(keep)]
+
+
+_overview_lock = threading.Lock()
+
+def overview(route_id, path):
+    with _overview_lock:
+        return _overview(route_id, path)
+
+def _overview(route_id, path):
+    stamp = 'overview1:' + fit_stamp(path)
+    with db() as conn:
+        row = conn.execute('SELECT payload FROM route_overview WHERE id=? AND stamp=?', (route_id, stamp)).fetchone()
+    if row: return json.loads(row[0])
+    route = parse_fit(route_id,path); points = route['points']; xy = [projected(p) for p in points]
+    cells = sorted({(math.floor(x/100),math.floor(y/100)) for x,y in xy})
+    result = {'id':route_id, 'points':simplify(points,xy), 'cells':cells, 'zero_distance':route.get('zero_distance',False)}
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not conn.execute('SELECT 1 FROM purged_routes WHERE id=?',(route_id,)).fetchone():
+            conn.execute('INSERT OR REPLACE INTO route_overview VALUES (?,?,?)',(route_id,stamp,json.dumps(result)))
+    return result
+
+
+@app.post('/api/tracks')
+def tracks_batch():
+    body = request.get_json(silent=True) or {}
+    ids = body.get('ids') if isinstance(body,dict) else None
+    if not isinstance(ids,list) or any(not isinstance(i,str) for i in ids): abort(400)
+    files = all_route_files(); result=[]; errors=[]
+    heat = body.get('heat') is True
+    for rid in dict.fromkeys(ids):
+        if rid not in files: continue
+        try:
+            item = overview(rid,files[rid])
+            if not item['zero_distance']:
+                result.append({'id':rid,'points':item['points'], **({'cells':item['cells']} if heat else {})})
+        except Exception as exc:
+            log_fit_error(rid, exc)
+            errors.append(rid)
+    return jsonify(tracks=result,errors=errors)
+
+
+@app.get('/')
+def index():
+    return render_template('index.html', carto_key=os.environ.get('CARTO_API_KEY', ''), immich_dark_style=os.environ.get('CICLORUTAS_IMMICH_DARK_STYLE', 'https://tiles.immich.cloud/v1/style/dark.json'), immich_light_style=os.environ.get('CICLORUTAS_IMMICH_LIGHT_STYLE', 'https://tiles.immich.cloud/v1/style/light.json'), version=VERSION)
+
+
+@app.get('/api/routes')
+def routes_listing():
+    if request.args.get('refresh') == '1': invalidate_inventory()
+    trash = request.args.get('trash') == '1'
+    hidden = hidden_ids() if trash else set()
+    output = []
+    flags = poi_flags_map(include_hidden=trash)
+    with db() as conn:
+        names = dict(conn.execute("SELECT id,name FROM route_names"))
+        notes = dict(conn.execute("SELECT id,note FROM route_notes"))
+        poi_search = {}
+        for row in conn.execute("SELECT route,name,note FROM poi"):
+            poi_search.setdefault(row["route"], []).extend((row["name"] or "", row["note"] or ""))
+    for route_id, path in all_route_files(include_hidden=trash).items():
+        if trash and route_id not in hidden:
+            continue
+        try:
+            route = compact_summary(route_id, path)
+            if not trash and route.get('zero_distance'):
+                continue
+            route['name'] = names.get(route_id,default_route_name(route))
+            route['poi_search'] = ' '.join(poi_search.get(route_id, []))
+            route['note'] = notes.get(route_id,'')
+            route.update(flags.get(route_id, {'poi_has_photo': False, 'poi_text_only': False}))
+            output.append({key: value for key, value in route.items() if key != 'points'})
+        except Exception as exc:
+            log_fit_error(route_id, exc)
+            output.append({'id': route_id, 'filename': path.name, 'error': str(exc)})
+    auto = automatic_names([r for r in output if not r.get('error')], names)
+    for r in output:
+        if r['id'] in auto: r['name'] = auto[r['id']]
+    output.sort(key=lambda item: item.get('start_time') or item['filename'], reverse=True)
+    return jsonify(output)
+
+
+@app.get('/api/routes/<route_id>')
+def route_detail(route_id):
+    path = all_route_files().get(route_id)
+    if not path:
+        abort(404)
+    route = parse_fit(route_id, path)
+    route['name'] = resolved_route_name(route)
+    route['note'] = route_note(route_id)
+    route.update(poi_flags_map().get(route_id, {'poi_has_photo': False, 'poi_text_only': False}))
+    return jsonify(route)
+
+
+@app.get('/api/routes/<route_id>/elevation')
+def elevation(route_id):
+    path = all_route_files().get(route_id)
+    if not path: abort(404)
+    stamp = f"elevation8:{path.stat().st_mtime_ns}:{path.stat().st_size}"
+    key = 'elevation:' + route_id
+    with db() as conn:
+        row = conn.execute('SELECT payload FROM cache WHERE id=? AND stamp=?', (key, stamp)).fetchone()
+    if row: return jsonify(json.loads(row[0]))
+    samples = []
+    records = []
+    previous = None
+    gps_distance = 0.0
+    for message_name, d in read_fit_messages(path):
+        if message_name != 'record': continue
+        lat, lon = d.get('position_lat'), d.get('position_long')
+        coord = None
+        if lat is not None and lon is not None:
+            lat, lon = lat * 180 / 2**31, lon * 180 / 2**31
+            if abs(lat) <= 90 and abs(lon) <= 180:
+                coord = [lat, lon]
+                if previous:
+                    a,b = map(math.radians, previous); c,e = map(math.radians, coord)
+                    h = math.sin((c-a)/2)**2 + math.cos(a)*math.cos(c)*math.sin((e-b)/2)**2
+                    gps_distance += 12742000 * math.asin(math.sqrt(min(1,max(0,h))))
+                previous = coord
+        alt = d.get('enhanced_altitude')
+        if alt is None: alt = d.get('altitude')
+        dist = d.get('distance')
+        speed = d.get('enhanced_speed')
+        if speed is None: speed = d.get('speed')
+        speed = speed * 3.6 if isinstance(speed, (int, float)) and math.isfinite(speed) and speed >= 0 else None
+        timestamp = d.get('timestamp')
+        timestamp = (timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=datetime.timezone.utc)).timestamp() if isinstance(timestamp, datetime.datetime) else None
+        valid_alt = isinstance(alt,(int,float)) and math.isfinite(alt)
+        temperature = d.get('temperature')
+        temperature = temperature if isinstance(temperature,(int,float)) and math.isfinite(temperature) else None
+        if coord is not None or valid_alt:
+            dist = dist if isinstance(dist,(int,float)) and math.isfinite(dist) else None
+            if valid_alt: samples.append((dist, gps_distance))
+            records.append([[round(x,6) for x in coord] if coord is not None else None, speed, timestamp, alt if valid_alt else None, d.get('heart_rate'), d.get('cadence'), round(gps_distance,3), dist, temperature])
+    use_fit = bool(samples) and all(x[0] is not None for x in samples) and all(b[0]>=a[0] for a,b in zip(samples,samples[1:])) and samples[-1][0]>samples[0][0]
+    # Column arrays avoid repeating sample coordinates and per-row structural overhead.
+    result = {'format': 3, 'source': 'FIT' if use_fit else 'GPS', 'length': len(records), 'columns': [list(c) if any(v is not None for v in c) else None for c in zip(*records)] if records else [None]*9}
+
+    with db() as conn: conn.execute('INSERT OR REPLACE INTO cache VALUES (?,?,?)',(key,stamp,json.dumps(result,separators=(',',':'))))
+    return jsonify(result)
+
+
+@app.put('/api/routes/<route_id>/name')
+def rename_route(route_id):
+    if route_id not in all_route_files():
+        abort(404)
+    payload = request.get_json(silent=True) or {}
+    name = payload.get('name')
+    if not isinstance(name, str) or not name.strip() or len(name) > 250:
+        abort(400, 'Nombre inválido')
+    name = name.strip()
+    with db() as conn:
+        conn.execute('INSERT OR REPLACE INTO route_names VALUES (?,?)', (route_id, name))
+    invalidate_inventory()
+    return jsonify(name=name)
+
+
+@app.put('/api/routes/<route_id>/note')
+def save_route_note(route_id):
+    if route_id not in all_route_files():
+        abort(404)
+    payload = request.get_json(silent=True) or {}
+    note = payload.get('note', '')
+    if not isinstance(note, str) or len(note) > 5000:
+        abort(400, 'Anotación inválida')
+    note = note.strip()
+    with db() as conn:
+        if note:
+            conn.execute('INSERT OR REPLACE INTO route_notes VALUES (?,?)', (route_id, note))
+        else:
+            conn.execute('DELETE FROM route_notes WHERE id=?', (route_id,))
+    invalidate_inventory()
+    return jsonify(note=note)
+
+
+@app.delete('/api/routes/<route_id>')
+def hide_route(route_id):
+    if route_id not in all_route_files(include_hidden=True):
+        abort(404)
+    with db() as conn:
+        conn.execute('INSERT OR IGNORE INTO hidden_routes VALUES (?)', (route_id,))
+    invalidate_inventory()
+    app.logger.info('event=route_trashed')
+    return jsonify(ok=True)
+
+
+@app.post('/api/routes/<route_id>/restore')
+def restore_route(route_id):
+    if route_id not in all_route_files(include_hidden=True):
+        abort(404)
+    with db() as conn:
+        conn.execute('DELETE FROM hidden_routes WHERE id=?', (route_id,))
+    invalidate_inventory()
+    app.logger.info('event=route_restored')
+    return jsonify(ok=True)
+
+
+@app.delete('/api/routes/<route_id>/permanent')
+@photo_write
+def purge_route(route_id):
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not conn.execute('SELECT 1 FROM hidden_routes WHERE id=?', (route_id,)).fetchone():
+            return jsonify(error='Solo se pueden eliminar definitivamente rutas de la papelera'), 409
+        photos = [r[0] for r in conn.execute('SELECT photo FROM poi WHERE route=? AND photo IS NOT NULL', (route_id,))]
+        conn.execute('INSERT OR IGNORE INTO purged_routes VALUES (?)', (route_id,))
+        conn.execute('DELETE FROM hidden_routes WHERE id=?', (route_id,))
+        conn.execute('DELETE FROM poi WHERE route=?', (route_id,))
+        for table in ('route_names', 'route_notes'):
+            conn.execute(f'DELETE FROM {table} WHERE id=?', (route_id,))
+        conn.execute('DELETE FROM cache WHERE id IN (?,?)', (route_id, 'elevation:'+route_id))
+        for table in ('route_summary','route_overview','route_weather'):
+            conn.execute(f'DELETE FROM {table} WHERE id=?',(route_id,))
+        conn.execute('DELETE FROM immich_scans WHERE route=?', (route_id,))
+        conn.execute('DELETE FROM immich_imports WHERE route=?', (route_id,))
+        for name in photos:
+            if name and Path(name).name == name and not conn.execute('SELECT 1 FROM poi WHERE photo=?', (name,)).fetchone():
+                (PHOTOS / name).unlink(missing_ok=True)
+    invalidate_inventory()
+    app.logger.info('event=route_purged')
+    return jsonify(ok=True)
+
+
+@app.get('/api/poi')
+def pois():
+    with db() as conn:
+        rows = conn.execute(
+            'SELECT * FROM poi WHERE route NOT IN (SELECT id FROM hidden_routes)'
+        )
+        return jsonify([dict(row) for row in rows])
+
+
+def validate_coords(lat, lon):
+    lat = float(lat)
+    lon = float(lon)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError('Coordenadas inválidas')
+    return lat, lon
+
+
+@app.post('/api/poi')
+@photo_write
+def save_poi():
+    data = request.form
+    route_id = data.get('route')
+    poi_id = data.get('id') or uuid.uuid4().hex
+    if route_id not in all_route_files():
+        abort(400, 'Ruta no encontrada')
+    try:
+        lat, lon = validate_coords(data['lat'], data['lon'])
+    except (ValueError, KeyError):
+        abort(400, 'Coordenadas inválidas')
+
+    with db() as conn:
+        old = conn.execute('SELECT * FROM poi WHERE id=?', (poi_id,)).fetchone()
+        if old and old['route'] != route_id:
+            abort(400, 'No se puede cambiar la ruta de un POI')
+        category = data.get('category', old['category'] if old else 'auto')
+        if category != 'auto' and category not in POI_TYPES:
+            abort(400, 'Tipo de POI inválido')
+        photo_name = old['photo'] if old else None
+        upload = request.files.get('photo')
+        if upload and upload.filename:
+            try:
+                with Image.open(upload.stream) as image:
+                    image.thumbnail((2400, 2400))
+                    image = ImageOps.exif_transpose(image).convert('RGB')
+                    new_name = f'{uuid.uuid4().hex}.jpg'
+                    image.save(PHOTOS / new_name, quality=88)
+                photo_name = new_name
+            except Exception:
+                abort(400, 'Imagen inválida')
+
+        conn.execute(
+            'INSERT OR REPLACE INTO poi (id,route,lat,lon,name,note,photo,category) VALUES (?,?,?,?,?,?,?,?)',
+            (
+                poi_id,
+                route_id,
+                lat,
+                lon,
+                data.get('name', '')[:200],
+                data.get('note', '')[:5000],
+                photo_name,
+                category,
+            ),
+        )
+        if old and old['photo'] and old['photo'] != photo_name:
+            (PHOTOS / old['photo']).unlink(missing_ok=True)
+    invalidate_inventory()
+    return jsonify(id=poi_id)
+
+
+@app.delete('/api/poi/<poi_id>')
+@photo_write
+def delete_poi(poi_id):
+    with db() as conn:
+        row = conn.execute('SELECT photo FROM poi WHERE id=?', (poi_id,)).fetchone()
+        conn.execute('DELETE FROM poi WHERE id=?', (poi_id,))
+    if row and row['photo']:
+        (PHOTOS / row['photo']).unlink(missing_ok=True)
+    invalidate_inventory()
+    return jsonify(ok=True)
+
+
+@app.post('/api/geotag')
+def geotag():
+    try:
+        with Image.open(request.files['photo'].stream) as image:
+            gps = image.getexif().get_ifd(34853)
+
+        def degrees(value):
+            return float(value[0]) + float(value[1]) / 60 + float(value[2]) / 3600
+
+        lat = degrees(gps[2]) * (-1 if gps[1] == 'S' else 1)
+        lon = degrees(gps[4]) * (-1 if gps[3] == 'W' else 1)
+        return jsonify(lat=lat, lon=lon)
+    except Exception:
+        return jsonify(error='La foto no contiene coordenadas GPS legibles'), 422
+
+
+@app.get('/api/health')
+def health():
+    try:
+        with db() as conn:
+            conn.execute('SELECT 1').fetchone()
+    except sqlite3.Error as exc:
+        app.logger.warning('event=sqlite_health_failed error=%s', type(exc).__name__)
+        return jsonify(status='unavailable', version=VERSION), 503
+    return jsonify(status='ok', version=VERSION)
+
+
+@app.get('/photos/<name>')
+def photo(name):
+    response = send_from_directory(PHOTOS, name, max_age=604800)
+    response.cache_control.public = False
+    response.cache_control.private = True
+    return response
+
+
+@app.get('/api/gpx/<route_id>')
+def gpx(route_id):
+    path = all_route_files().get(route_id)
+    if not path:
+        abort(404)
+    route = parse_fit(route_id, path)
+
+    root = ET.Element(
+        'gpx',
+        version='1.1',
+        creator='Ciclorutas',
+        xmlns='http://www.topografix.com/GPX/1/1',
+        **{'xmlns:gpxtpx':'http://www.garmin.com/xmlschemas/TrackPointExtension/v1'}
+    )
+    with db() as conn:
+        for waypoint in conn.execute('SELECT * FROM poi WHERE route=?', (route_id,)):
+            wpt = ET.SubElement(root, 'wpt', lat=str(waypoint['lat']), lon=str(waypoint['lon']))
+            ET.SubElement(wpt, 'name').text = waypoint['name']
+            ET.SubElement(wpt, 'desc').text = waypoint['note']
+            kind = poi_type(waypoint)
+            ET.SubElement(wpt, 'sym').text = POI_SYMBOLS[kind]
+            ET.SubElement(wpt, 'type').text = POI_TYPES[kind]
+
+    track = ET.SubElement(root, 'trk')
+    ET.SubElement(track, 'name').text = resolved_route_name(route)
+    segment = ET.SubElement(track, 'trkseg')
+    for message_name, d in read_fit_messages(path):
+        if message_name != 'record': continue
+        lat, lon = d.get('position_lat'), d.get('position_long')
+        if lat is None or lon is None: continue
+        lat, lon = lat * 180 / 2**31, lon * 180 / 2**31
+        if abs(lat)>90 or abs(lon)>180: continue
+        pt = ET.SubElement(segment, 'trkpt', lat=str(lat), lon=str(lon))
+        alt = d.get('enhanced_altitude')
+        if alt is None: alt = d.get('altitude')
+        if isinstance(alt,(int,float)) and math.isfinite(alt): ET.SubElement(pt,'ele').text = str(alt)
+        t = d.get('timestamp')
+        if isinstance(t,datetime.datetime):
+            if t.tzinfo is None: t=t.replace(tzinfo=datetime.timezone.utc)
+            ET.SubElement(pt,'time').text=t.astimezone(datetime.timezone.utc).isoformat().replace('+00:00','Z')
+        if d.get('heart_rate') is not None or d.get('cadence') is not None:
+            ext=ET.SubElement(pt,'extensions')
+            tp=ET.SubElement(ext,'gpxtpx:TrackPointExtension')
+            for key,tag in [('heart_rate','hr'),('cadence','cad')]:
+                if d.get(key) is not None: ET.SubElement(tp,'gpxtpx:'+tag).text=str(d[key])
+
+    xml_data = ET.tostring(root, encoding='utf-8', xml_declaration=True)
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', resolved_route_name(route)).strip(' .') or 'ruta'
+    if name.lower().endswith('.fit'): name=name[:-4]
+    return send_file(io.BytesIO(xml_data), mimetype='application/gpx+xml', as_attachment=True, download_name=name[:180]+'.gpx')
+
+# Immich: read-only integration, independent of the FIT downloader.
+IMMICH_URL = os.environ.get('IMMICH_URL', '').rstrip('/')
+IMMICH_KEY = os.environ.get('IMMICH_API_KEY', '')
+IMMICH_ENABLED = bool(IMMICH_URL and IMMICH_KEY)
+with db() as conn:
+    conn.execute('CREATE TABLE IF NOT EXISTS immich_imports (asset TEXT PRIMARY KEY, route TEXT NOT NULL, poi TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS immich_scans (route TEXT PRIMARY KEY, stamp TEXT NOT NULL, scanned REAL NOT NULL)')
+
+_sync_lock = threading.Lock()
+_sync_wake = threading.Event()
+_sync_history = threading.Event()
+_sync_state = {'running': False, 'imported': 0, 'error': '', 'last': None}
+
+def immich_request(path, payload=None, image=False):
+    headers = {'x-api-key': IMMICH_KEY, 'Accept': 'application/octet-stream' if image else 'application/json'}
+    data = None
+    if payload is not None:
+        headers['Content-Type'] = 'application/json'
+        data = json.dumps(payload).encode()
+    req = urllib.request.Request(IMMICH_URL + '/api/' + path, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=40) as response:
+        raw = response.read(60*1024*1024+1)
+    if len(raw)>60*1024*1024:
+        raise ValueError('Archivo Immich demasiado grande')
+    return raw if image else json.loads(raw)
+
+def utc_time(value):
+    if not isinstance(value,str): return None
+    try:
+        d=datetime.datetime.fromisoformat(value.replace('Z','+00:00'))
+        return d.astimezone(datetime.timezone.utc) if d.tzinfo else None
+    except ValueError: return None
+
+def near_track(lat, lon, points, radius=200):
+    # Local metric projection around the photo; distance to segments, not just vertices.
+    scale=111195*math.cos(math.radians(lat))
+    prev=None
+    for a,b in points:
+        x=((b-lon+180)%360-180)*scale; y=(a-lat)*111195
+        if x*x+y*y<=radius*radius: return True
+        if prev is not None:
+            px,py=prev; dx=x-px; dy=y-py; length=dx*dx+dy*dy
+            t=max(0,min(1,-(px*dx+py*dy)/length)) if length else 0
+            if (px+t*dx)**2+(py+t*dy)**2<=radius*radius: return True
+        prev=(x,y)
+    return False
+
+def immich_assets(start,end):
+    page=1
+    while page<=100:
+        result=immich_request('search/metadata', {'type':'IMAGE','withExif':True,'takenAfter':start.isoformat(),'takenBefore':end.isoformat(),'size':100,'page':page})
+        assets=result['assets']
+        yield from assets['items']
+        nxt=assets.get('nextPage')
+        if not nxt: return
+        page=int(nxt)
+    raise ValueError('Demasiadas páginas en la búsqueda Immich')
+
+def sync_route(route_id, route):
+    start=utc_time(route.get('start_time'))
+    elapsed=route.get('total_elapsed_time')
+    if start is None or not isinstance(elapsed,(int,float)) or elapsed<=0 or not route['points']: return 0
+    end=start+datetime.timedelta(seconds=elapsed)
+    count=0
+    for asset in immich_assets(start,end):
+        aid=str(uuid.UUID(asset['id']))
+        exif=asset.get('exifInfo') or {}
+        taken=utc_time(asset.get('fileCreatedAt'))
+        if not taken or not start<=taken<=end or asset.get('isTrashed') or asset.get('type')!='IMAGE': continue
+        try: lat,lon=validate_coords(exif['latitude'],exif['longitude'])
+        except (KeyError,TypeError,ValueError): continue
+        if not near_track(lat,lon,route['points']): continue
+        with db() as conn:
+            if conn.execute('SELECT 1 FROM immich_imports WHERE asset=?',(aid,)).fetchone(): continue
+            # Avoid importing on top of an existing manually attached photo at the same location.
+            if conn.execute('SELECT 1 FROM poi WHERE route=? AND photo IS NOT NULL AND abs(lat-?)<0.00001 AND abs(lon-?)<0.00001',(route_id,lat,lon)).fetchone():
+                continue
+        raw=immich_request('assets/'+aid+'/original',image=True)
+        name='immich-'+aid+'.jpg'; target=PHOTOS/name; tmp=PHOTOS/(name+'.tmp')
+        try:
+            with Image.open(io.BytesIO(raw)) as im:
+                im=ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((2400,2400)); im.save(tmp,format='JPEG',quality=88)
+            poi_id=uuid.uuid4().hex
+            with photo_lock(), db() as conn:
+                conn.execute('BEGIN IMMEDIATE')
+                if conn.execute('SELECT 1 FROM immich_imports WHERE asset=?',(aid,)).fetchone(): continue
+                if conn.execute('SELECT 1 FROM hidden_routes WHERE id=? UNION SELECT 1 FROM purged_routes WHERE id=?',(route_id,route_id)).fetchone(): continue
+                tmp.replace(target)
+                conn.execute('INSERT INTO poi (id,route,lat,lon,name,note,photo) VALUES (?,?,?,?,?,?,?)',(poi_id,route_id,lat,lon,'Foto · '+taken.astimezone(LOCAL_ZONE).strftime('%H:%M'),'Importada desde Immich',name))
+                conn.execute('INSERT INTO immich_imports VALUES (?,?,?)',(aid,route_id,poi_id))
+            invalidate_inventory()
+            count+=1
+        finally: tmp.unlink(missing_ok=True)
+    return count
+
+def sync_photos(history=False):
+    now=time.time(); count=0; errors=[]
+    with db() as conn:
+        scans = {r["route"]:r for r in conn.execute("SELECT * FROM immich_scans")}
+    for rid,path in all_route_files().items():
+        try:
+            route=compact_summary(rid,path)
+            if route.get('zero_distance'): continue
+            start=utc_time(route.get('start_time'))
+            if not start: continue
+            stamp=str(path.stat().st_mtime_ns)+':'+str(path.stat().st_size)
+            previous=scans.get(rid)
+            if not history and previous and previous['stamp']==stamp and (now-start.timestamp()>7*86400 or now-previous['scanned']<900): continue
+            count+=sync_route(rid,parse_fit(rid,path))
+            with db() as conn:
+                conn.execute('BEGIN IMMEDIATE')
+                if not conn.execute('SELECT 1 FROM purged_routes WHERE id=?',(rid,)).fetchone():
+                    conn.execute('INSERT OR REPLACE INTO immich_scans VALUES (?,?,?)',(rid,stamp,now))
+        except urllib.error.HTTPError as exc:
+            errors.append('Immich HTTP '+str(exc.code)); break
+        except (urllib.error.URLError,TimeoutError):
+            errors.append('No se pudo conectar a Immich'); break
+        except Exception as exc:
+            errors.append(type(exc).__name__)
+    return count, ', '.join(dict.fromkeys(errors))
+
+def sync_loop():
+    while True:
+        _sync_wake.clear()
+        historical=_sync_history.is_set(); _sync_history.clear()
+        with _sync_lock: _sync_state.update(running=True,error='')
+        try: count,error=sync_photos(historical)
+        except Exception as exc: count,error=0,type(exc).__name__
+        with _sync_lock: _sync_state.update(running=False,imported=count,error=error,last=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        if count: app.logger.info('event=immich_import count=%d', count)
+        if error: app.logger.warning('event=immich_sync_failed error=%s',error)
+        _sync_wake.wait(900)
+
+@app.get('/api/immich/status')
+def immich_status():
+    with _sync_lock: return jsonify(enabled=IMMICH_ENABLED, **_sync_state)
+
+@app.post('/api/immich/sync')
+def immich_sync():
+    if not IMMICH_ENABLED: abort(503,'Immich no configurado')
+    _sync_history.set(); _sync_wake.set()
+    return jsonify(ok=True),202
+
+
+
+def warm_overviews():
+    time.sleep(15)
+    while True:
+        try:
+            with db() as conn:
+                cached = dict(conn.execute('SELECT id,stamp FROM route_overview'))
+            for rid,path in all_route_files().items():
+                try:
+                    if cached.get(rid) != 'overview1:' + fit_stamp(path):
+                        overview(rid,path)
+                        time.sleep(1)
+                except Exception as exc:
+                    app.logger.warning('Overview warmup: %s',type(exc).__name__)
+        except Exception as exc:
+            app.logger.warning('Overview warmup: %s',type(exc).__name__)
+        time.sleep(300)
+
+
+
+# Weather enrichment is independent of the route UI and the FIT originals.
+WEATHER_ENABLED = os.environ.get('CICLORUTAS_WEATHER','1') != '0'
+_weather_wake = threading.Event()
+
+def weather_seed(path):
+    temps, positions = [], []
+    for message_name, d in read_fit_messages(path):
+        if message_name != 'record': continue
+        t = d.get('temperature')
+        if isinstance(t,(int,float)) and math.isfinite(t): temps.append(t)
+        lat,lon,ts = d.get('position_lat'),d.get('position_long'),d.get('timestamp')
+        if lat is None or lon is None or not isinstance(ts,datetime.datetime): continue
+        lat,lon = lat*180/2**31,lon*180/2**31
+        if abs(lat)<=90 and abs(lon)<=180:
+            positions.append((ts.replace(tzinfo=ts.tzinfo or datetime.timezone.utc).timestamp(),lat,lon))
+    result = {'temperature': {'avg':round(sum(temps)/len(temps),1),'min':min(temps),'max':max(temps)} if temps else None,'wind':None,'state':'pending'}
+    if positions:
+        mid=(positions[0][0]+positions[-1][0])/2
+        ts,lat,lon=min(positions,key=lambda x:abs(x[0]-mid))
+        result['reference']={'timestamp':ts,'lat':round(lat,2),'lon':round(lon,2)}
+    else: result['state']='unavailable'
+    return result
+
+def fetch_wind(reference):
+    dt=datetime.datetime.fromtimestamp(reference['timestamp'],datetime.timezone.utc)
+    hour=dt.replace(minute=0,second=0,microsecond=0)+datetime.timedelta(hours=int(dt.minute>=30))
+    recent=(datetime.datetime.now(datetime.timezone.utc)-hour).total_seconds()<7*86400
+    host='https://api.open-meteo.com/v1/forecast' if recent else 'https://archive-api.open-meteo.com/v1/archive'
+    query=urllib.parse.urlencode({'latitude':format(reference['lat'],'.2f'),'longitude':format(reference['lon'],'.2f'),'start_date':hour.date().isoformat(),'end_date':hour.date().isoformat(),'timezone':'GMT','wind_speed_unit':'kmh','hourly':'wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code'})
+    with urllib.request.urlopen(host+'?'+query,timeout=15) as response:
+        data=json.load(response)['hourly']
+    i=data['time'].index(hour.strftime('%Y-%m-%dT%H:%M'))
+    speed,direction,gust=(data[k][i] for k in ('wind_speed_10m','wind_direction_10m','wind_gusts_10m'))
+    if not all(isinstance(v,(int,float)) and math.isfinite(v) for v in (speed,direction)): raise ValueError('Viento no disponible')
+    codes=data.get('weather_code') or []
+    code=codes[i] if i<len(codes) else None
+    code=int(code) if isinstance(code,(int,float)) and math.isfinite(code) and code==int(code) else None
+    return {'weather_code':code,'speed':round(speed,1),'direction':direction%360,'gust':round(gust,1) if isinstance(gust,(int,float)) and math.isfinite(gust) else None,'hour':hour.isoformat()}
+
+def save_weather(rid,stamp,payload,retry=0):
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not conn.execute('SELECT 1 FROM purged_routes WHERE id=?',(rid,)).fetchone():
+            conn.execute('INSERT OR REPLACE INTO route_weather VALUES (?,?,?,?)',(rid,stamp,json.dumps(payload),retry))
+
+def weather_loop():
+    time.sleep(8)
+    while True:
+        try:
+            _weather_wake.clear()
+            files=all_route_files()
+            with db() as conn: cached={r['id']:dict(r) for r in conn.execute('SELECT * FROM route_weather')}
+            for rid,path in reversed(list(files.items())):
+                try:
+                    stamp=fit_stamp(path); old=cached.get(rid)
+                    if old and old['stamp']==stamp:
+                        payload=json.loads(old['payload'])
+                        if payload['state']=='unavailable' or old['retry']>time.time(): continue
+                        if payload['state']=='ok' and 'weather_code' in (payload.get('wind') or {}): continue
+                    else:
+                        if compact_summary(rid,path).get('zero_distance'): continue
+                        payload=weather_seed(path); save_weather(rid,stamp,payload)
+                    if payload['state']=='unavailable': continue
+                    if not WEATHER_ENABLED: continue
+                    try:
+                        payload['wind']=fetch_wind(payload['reference']); payload['state']='ok'; save_weather(rid,stamp,payload)
+                    except Exception as exc:
+                        payload['state']='retry'; save_weather(rid,stamp,payload,time.time()+3600)
+                        app.logger.warning('Open-Meteo: %s',type(exc).__name__)
+                    time.sleep(2)
+                except Exception as exc: app.logger.warning('Weather route: %s',type(exc).__name__)
+        except Exception as exc: app.logger.warning('Weather loop: %s',type(exc).__name__)
+        _weather_wake.wait(300)
+
+@app.get('/api/routes/<route_id>/weather')
+def route_weather(route_id):
+    path=all_route_files().get(route_id)
+    if not path: abort(404)
+    with db() as conn:
+        row=conn.execute('SELECT payload FROM route_weather WHERE id=? AND stamp=?',(route_id,fit_stamp(path))).fetchone()
+    if not row: _weather_wake.set()
+    result=json.loads(row[0]) if row else {'temperature':None,'wind':None,'state':'pending'}
+    if not WEATHER_ENABLED: result['state']='disabled'
+    elif result['state']=='ok' and 'weather_code' not in (result.get('wind') or {}):
+        result['state']='pending'; _weather_wake.set()
+    return jsonify(result)
+
+
+_background_lock = threading.Lock()
+_background_started = False
+
+def start_background_workers():
+    """Called once by the single Gunicorn worker, never on module import."""
+    global _background_started
+    with _background_lock:
+        if not BACKGROUND_ENABLED or _background_started:
+            return
+        _background_started = True
+        app.logger.info('event=startup version=%s', VERSION)
+        jobs = [(weather_loop, 'route-weather')]
+        if IMMICH_ENABLED:
+            jobs.append((sync_loop, 'immich-sync'))
+        if os.environ.get('CICLOMAPA_WARMUP', '1') != '0':
+            jobs.append((warm_overviews, 'overview-warmup'))
+        for target, name in jobs:
+            threading.Thread(target=target, name=name, daemon=True).start()

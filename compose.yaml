@@ -1,0 +1,33 @@
+services:
+  ciclomapa:
+    build: .
+    container_name: ciclomapa
+    user: "${CICLOMAPA_UID:-1000}:${CICLOMAPA_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    ports:
+      - "8097:8080"
+    environment:
+      CICLOMAPA_WARMUP: "${CICLOMAPA_WARMUP:-1}"
+      CICLORUTAS_WEATHER: "${CICLORUTAS_WEATHER:-1}"
+      TZ: "${TZ:-Europe/Madrid}"
+      CICLORUTAS_IMMICH_DARK_STYLE: "${CICLORUTAS_IMMICH_DARK_STYLE-https://tiles.immich.cloud/v1/style/dark.json}"
+      CICLORUTAS_IMMICH_LIGHT_STYLE: "${CICLORUTAS_IMMICH_LIGHT_STYLE-https://tiles.immich.cloud/v1/style/light.json}"
+      CARTO_API_KEY: "${CARTO_API_KEY:-}"
+      IMMICH_URL: "${IMMICH_URL:-}"
+      IMMICH_API_KEY: "${IMMICH_API_KEY:-}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "cesarpi:host-gateway"
+    volumes:
+      - ../onelap-fit-export/fit:/fits:ro
+      - ./fit-history:/history:ro
+      - ./data:/data

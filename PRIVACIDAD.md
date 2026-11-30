@@ -1,0 +1,11 @@
+# Privacidad y dependencias externas
+
+Ciclorutas se aloja localmente, pero no es una aplicación totalmente desconectada.
+
+- **Meteorología:** Open-Meteo recibe la latitud y longitud del punto de referencia central, redondeadas a dos decimales (aprox. 1,1 km entre pasos de latitud y 0,85 km de longitud a latitudes medias), y fecha de consulta UTC. El programa selecciona la hora más cercana de la respuesta. No se envían nombres, fotografías ni FIT. Las consultas siguen activas por defecto. Para impedir nuevas consultas, establecer `CICLORUTAS_WEATHER=0` en `.env` y recrear el contenedor. Los datos previos se conservan. El redondeo no garantiza anonimato ni revoca datos enviados anteriormente. Los FIT y perfiles no cambian de precisión.
+- **Mapas:** los proveedores de mapas y capas reciben solicitudes de teselas/estilos asociadas al área y zoom visibles y la IP del cliente. Immich Light/Dark siguen disponibles por defecto; no se ha confirmado autorización general del servidor de Immich para aplicaciones externas. Para desactivar esos estilos, establecer `CICLORUTAS_IMMICH_LIGHT_STYLE=` y `CICLORUTAS_IMMICH_DARK_STYLE=` en `.env` y recrear el contenedor. Se mantienen mapas alternativos. Elegir un proveedor distinto no equivale a navegar sin solicitudes externas.
+- **Bibliotecas:** Leaflet y MapLibre se sirven localmente. Los paquetes MapLibre se descargan durante el build desde el registro npm y se contrastan con hashes SHA-512 fijados (coincidentes con los lockfiles publicados por OpenStreetMap). No se ejecutan scripts de instalación npm. Si el hash no coincide, el build falla; no se vuelve al CDN. Referencias: https://git.openstreetmap.org/rails.git/blob/cc0297185f0ca64ce0b5ba06f2797b4d65bbc89b:/yarn.lock y https://git.openstreetmap.org/rails.git/blob/d57114c8653a6d457b9e872a2fb0646dff3a7edf:/yarn.lock.
+- **Immich personal:** la integración usa el servidor configurado para importar fotografías. No publica fotos en Open-Meteo ni en los proveedores de mapas.
+- **Acceso:** Ciclorutas no incluye autenticación propia. Mantenerlo en red de confianza o Tailscale; no publicar directamente en Internet. La clave de CARTO destinada al navegador es visible para sus usuarios.
+
+Estas medidas no constituyen una auditoría completa de seguridad.

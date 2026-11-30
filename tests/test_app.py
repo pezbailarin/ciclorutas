@@ -1,0 +1,239 @@
+"""Integration tests against Flask and fitdecode, with synthetic FIT data."""
+import datetime as dt
+import hashlib
+import importlib
+import io
+import json
+import os
+from pathlib import Path
+import sqlite3
+import struct
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.parse
+import uuid
+import xml.etree.ElementTree as ET
+
+
+def crc(data):
+    result=0
+    for byte in data:
+        result ^= byte
+        for _ in range(8):
+            result=(result>>1)^ (0xA001 if result&1 else 0)
+    return result
+
+
+def make_fit(path, distance=1000):
+    """Minimal FIT protocol file with record and session messages, valid CRC."""
+    def definition(local,global_id,fields):
+        return bytes([0x40|local,0,0])+struct.pack('<HB',global_id,len(fields))+b''.join(bytes(f) for f in fields)
+    start=1100000000
+    fields=[(253,4,0x86),(0,4,0x85),(1,4,0x85),(5,4,0x86),(2,2,0x84),(6,2,0x84),(3,1,0x02),(4,1,0x02),(13,1,0x01)]
+    data=definition(0,20,fields)
+    for i in range(3):
+        data+=b'\x00'+struct.pack('<IiiIHHBBb',start+i*100,round((40.12345+i*.004)*2**31/180),round(-.23456*2**31/180),int(distance*100*i/2),2500+i*10,5000,120+i,70+i,15+i)
+    data+=definition(1,18,[(2,4,0x86),(7,4,0x86),(8,4,0x86),(9,4,0x86),(5,1,0x00)])
+    data+=b'\x01'+struct.pack('<IIIIB',start,200000,200000,distance*100,2)
+    header=struct.pack('<BBHI4s',14,0x10,2100,len(data),b'.FIT')
+    header+=struct.pack('<H',crc(header))
+    raw=header+data
+    path.write_bytes(raw+struct.pack('<H',crc(raw)))
+
+
+class AppTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        root=Path(self.tmp.name)
+        for name in ('data','fits','history'): (root/name).mkdir()
+        self.root=root
+        self.addCleanup(patch.stopall)
+        patch.dict(os.environ, {'CICLORUTAS_DATA_DIR':str(root/'data'),'CICLORUTAS_FIT_DIR':str(root/'fits'),'CICLORUTAS_HISTORY_DIR':str(root/'history'),'CICLORUTAS_BACKGROUND':'0','CICLORUTAS_WEATHER':'0','IMMICH_URL':'','IMMICH_API_KEY':'','TZ':'Europe/Madrid'}).start()
+        # Legacy schema before POI categories were introduced.
+        with sqlite3.connect(root/'data/map.sqlite') as conn:
+            conn.execute('CREATE TABLE poi (id TEXT PRIMARY KEY, route TEXT NOT NULL, lat REAL, lon REAL, name TEXT, note TEXT, photo TEXT)')
+            conn.execute("INSERT INTO poi VALUES ('legacy','old-route',40,0,'old','preserved',NULL)")
+        sys.modules.pop('app',None)
+        self.addCleanup(sys.modules.pop,'app',None)
+        self.m=importlib.import_module('app')
+        self.client=self.m.app.test_client()
+        self.path=root/'fits/test.fit'; make_fit(self.path)
+        self.rid=hashlib.sha256(self.path.name.encode()).hexdigest()[:24]
+        self.url='/api/routes/'+self.rid
+
+    def poi(self, **extra):
+        data={'route':self.rid,'lat':'40.12345','lon':'-0.23456','name':'Fuente','note':'Agua','category':'water',**extra}
+        return self.client.post('/api/poi',data=data)
+
+    def listing(self,trash=False):
+        return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
+
+    def test_migration_preserves_legacy_poi(self):
+        with self.m.db() as conn:
+            row=conn.execute("SELECT * FROM poi WHERE id='legacy'").fetchone()
+            self.assertEqual((row['note'],row['category']),('preserved','auto'))
+            self.assertEqual(self.m.poi_type(row),'general')
+        # Reimporting must be idempotent against the same database.
+        importlib.reload(self.m)
+        with self.m.db() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM poi WHERE id='legacy'").fetchone()[0],1)
+
+    def test_health_and_index(self):
+        self.assertEqual(self.client.get('/api/health').get_json(),{'status':'ok','version':self.m.VERSION})
+        html=self.client.get('/').get_data(as_text=True)
+        self.assertIn(self.m.VERSION,html)
+        self.assertNotIn('cdn.jsdelivr.net',html)
+
+    def test_logging_events_without_route_data(self):
+        self.listing()
+        make_fit(self.root/'fits/PRIVATE-TRACK.fit', 2000)
+        self.m.invalidate_inventory()
+        with self.assertLogs(self.m.app.logger, level='INFO') as logs:
+            self.listing()
+            self.assertEqual(self.client.delete(self.url).status_code, 200)
+            self.assertEqual(self.client.post(self.url+'/restore').status_code, 200)
+        messages=' '.join(logs.output)
+        for event in ('routes_discovered', 'route_trashed', 'route_restored'):
+            self.assertIn('event='+event, messages)
+        self.assertNotIn('PRIVATE-TRACK', messages)
+        self.assertNotIn(self.rid, messages)
+
+    def test_fit_summary_and_profile(self):
+        data=self.client.get(self.url).get_json()
+        self.assertEqual(data['total_distance'],1000)
+        self.assertEqual(len(data['points']),3)
+        self.assertAlmostEqual(data['points'][0][0],40.12345,places=5)
+        profile=self.client.get(self.url+'/elevation').get_json()
+        self.assertEqual(profile['length'],3)
+        self.assertEqual(profile['columns'][8],[15,16,17])
+        self.assertEqual(profile['columns'][4],[120,121,122])
+        self.assertEqual(self.client.get(self.url+'/elevation').get_json(),profile)
+
+    def test_fit_decode_reused_and_invalidated(self):
+        import fit_data
+        with patch.object(fit_data, 'FitReader', wraps=fit_data.FitReader) as reader:
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+            self.assertEqual(self.client.get(self.url+'/elevation').status_code, 200)
+            self.m.weather_seed(self.path)
+            self.assertEqual(reader.call_count, 1)
+            make_fit(self.path, 2000)
+            self.assertEqual(self.client.get(self.url).get_json()['total_distance'], 2000)
+            self.assertEqual(reader.call_count, 2)
+
+    def test_background_start_explicit_and_idempotent(self):
+        with patch.object(self.m.threading, 'Thread') as thread:
+            self.m.start_background_workers()
+            thread.assert_not_called()
+            with patch.object(self.m, 'BACKGROUND_ENABLED', True):
+                self.m.start_background_workers()
+                count = thread.call_count
+                self.assertGreaterEqual(count, 1)
+                self.m.start_background_workers()
+                self.assertEqual(thread.call_count, count)
+
+    def test_zero_distance_filtered(self):
+        make_fit(self.root/'fits/zero.fit',0)
+        self.assertEqual([r['id'] for r in self.listing()],[self.rid])
+
+    def test_duplicate_fit_preferred_live(self):
+        (self.root/'history/copy.fit').write_bytes(self.path.read_bytes())
+        self.assertEqual([r['id'] for r in self.listing()],[self.rid])
+
+    def test_names_notes_and_validation(self):
+        self.assertEqual(self.client.put(self.url+'/name',json={'name':' Mi ruta '}).status_code,200)
+        self.assertEqual(self.client.put(self.url+'/note',json={'note':' Nota '}).status_code,200)
+        row=self.listing()[0]
+        self.assertEqual((row['name'],row['note']),('Mi ruta','Nota'))
+        self.assertEqual(self.client.put(self.url+'/name',json={'name':' '}).status_code,400)
+        self.assertEqual(self.client.put(self.url+'/note',json={'note':'x'*5001}).status_code,400)
+        self.client.put(self.url+'/note',json={'note':''})
+        self.assertEqual(self.listing()[0]['note'],'')
+
+    def test_poi_validation_and_edit(self):
+        self.assertEqual(self.poi(lat='91').status_code,400)
+        self.assertEqual(self.poi(category='invalid').status_code,400)
+        pid=self.poi().get_json()['id']
+        self.assertEqual(self.poi(id=pid,name='Otra fuente').status_code,200)
+        row=next(p for p in self.client.get('/api/poi').get_json() if p['id']==pid)
+        self.assertEqual((row['name'],row['category']),('Otra fuente','water'))
+        self.assertTrue(self.listing()[0]['poi_text_only'])
+        self.client.delete('/api/poi/'+pid)
+        self.assertFalse(self.listing()[0]['poi_text_only'])
+
+    def test_photo_lifecycle(self):
+        from PIL import Image
+        photo=io.BytesIO(); Image.new('RGB',(10,10),'green').save(photo,'PNG'); photo.seek(0)
+        pid=self.poi(photo=(photo,'sample.png')).get_json()['id']
+        row=next(p for p in self.client.get('/api/poi').get_json() if p['id']==pid)
+        self.assertTrue(self.listing()[0]['poi_has_photo'])
+        response=self.client.get('/photos/'+row['photo'])
+        self.assertEqual(response.status_code,200)
+        self.assertIn('private',response.headers['Cache-Control']); response.close()
+        self.client.delete('/api/poi/'+pid)
+        self.assertFalse((self.m.PHOTOS/row['photo']).exists())
+
+    def test_trash_restore_and_permanent_delete(self):
+        self.poi(); self.client.put(self.url+'/note',json={'note':'keep'})
+        original=self.path.read_bytes()
+        self.assertEqual(self.client.delete(self.url+'/permanent').status_code,409)
+        self.assertEqual(self.client.delete(self.url).status_code,200)
+        self.assertEqual(self.listing(),[])
+        self.assertEqual(self.listing(True)[0]['note'],'keep')
+        self.assertEqual(self.client.get(self.url).status_code,404)
+        self.assertEqual(self.client.post(self.url+'/restore').status_code,200)
+        self.assertEqual(self.listing()[0]['note'],'keep')
+        self.client.delete(self.url)
+        self.assertEqual(self.client.delete(self.url+'/permanent').status_code,200)
+        self.assertEqual(self.listing(True),[])
+        self.assertEqual(self.listing(),[])
+        self.assertEqual(self.path.read_bytes(),original)
+        self.assertEqual(self.client.post(self.url+'/restore').status_code,404)
+
+    def test_gpx_export(self):
+        self.poi(); self.client.put(self.url+'/name',json={'name':'Ruta de prueba'})
+        response=self.client.get('/api/gpx/'+self.rid)
+        self.assertEqual(response.status_code,200)
+        root=ET.fromstring(response.data)
+        ns={'g':'http://www.topografix.com/GPX/1/1','t':'http://www.garmin.com/xmlschemas/TrackPointExtension/v1'}
+        self.assertEqual(root.findtext('g:trk/g:name',namespaces=ns),'Ruta de prueba')
+        self.assertEqual(root.findtext('g:wpt/g:type',namespaces=ns),'Fuente')
+        self.assertEqual(len(root.findall('.//g:trkpt',ns)),3)
+        self.assertEqual(root.findtext('.//t:hr',namespaces=ns),'120')
+        response.close()
+
+    def test_tracks_heat_and_hidden(self):
+        response=self.client.post('/api/tracks',json={'ids':[self.rid,self.rid],'heat':True}).get_json()
+        self.assertEqual(len(response['tracks']),1)
+        self.assertTrue(response['tracks'][0]['cells'])
+        self.client.delete(self.url)
+        self.assertEqual(self.client.post('/api/tracks',json={'ids':[self.rid]}).get_json()['tracks'],[])
+
+    def test_weather_rounding_and_temperature(self):
+        seed=self.m.weather_seed(self.path)
+        self.assertEqual(seed['temperature'],{'avg':16,'min':15,'max':17})
+        self.assertEqual(seed['reference']['lat'],40.13)
+        stamp=dt.datetime(2025,1,1,12,tzinfo=dt.timezone.utc).timestamp()
+        hourly={'time':['2025-01-01T12:00'],'wind_speed_10m':[10],'wind_direction_10m':[90],'wind_gusts_10m':[15],'weather_code':[1]}
+        with patch.object(self.m.urllib.request,'urlopen',return_value=io.BytesIO(json.dumps({'hourly':hourly}).encode())) as call:
+            result=self.m.fetch_wind({'lat':40.12345,'lon':-.23456,'timestamp':stamp})
+        query=urllib.parse.parse_qs(urllib.parse.urlsplit(call.call_args.args[0]).query)
+        self.assertEqual((query['latitude'],query['longitude']),(['40.12'],['-0.23']))
+        self.assertEqual(result['speed'],10)
+
+    def test_immich_import_is_not_repeated_after_deletion(self):
+        from PIL import Image
+        route=self.m.parse_fit(self.rid,self.path)
+        aid=str(uuid.uuid4()); lat,lon=route['points'][0]
+        asset={'id':aid,'fileCreatedAt':route['start_time'],'type':'IMAGE','exifInfo':{'latitude':lat,'longitude':lon}}
+        photo=io.BytesIO(); Image.new('RGB',(10,10),'blue').save(photo,'JPEG')
+        with patch.object(self.m,'immich_assets',return_value=[asset]), patch.object(self.m,'immich_request',return_value=photo.getvalue()) as fetch:
+            self.assertEqual(self.m.sync_route(self.rid,route),1)
+            self.assertEqual(self.m.sync_route(self.rid,route),0)
+            row=next(p for p in self.client.get('/api/poi').get_json() if p['route']==self.rid)
+            self.client.delete('/api/poi/'+row['id'])
+            self.assertEqual(self.m.sync_route(self.rid,route),0)
+            self.assertEqual(fetch.call_count,1)
+
+if __name__=='__main__': unittest.main()
