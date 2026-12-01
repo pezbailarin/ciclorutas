@@ -16,7 +16,7 @@
   <header>
     <div class="brand-menu">
       <button id="brandToggle" type="button" aria-expanded="false" aria-controls="brandOptions" title="Menú de Ciclorutas"><img src="/static/favicon.svg" width="30" height="30" alt=""><strong>Ciclorutas</strong><svg class="brand-chevron ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div id="brandOptions" hidden><button id="bikesToggle" type="button" title="Mis bicicletas" aria-label="Mis bicicletas"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="m5 17 5-10 5 10H5m5-10h5l4 10M8 5h4m3 2-1-3h3"/></svg>Mis bicicletas</button>{% if demo_mode %}<span>Modo demo · cambios temporales</span>{% endif %}<form id="logoutForm" action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Cerrar sesión</button></form></div>
+      <div id="brandOptions" hidden><button id="bikesToggle" type="button" title="Mis bicicletas" aria-label="Mis bicicletas"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="m5 17 5-10 5 10H5m5-10h5l4 10M8 5h4m3 2-1-3h3"/></svg>Mis bicicletas</button><button id="duplicatesToggle" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/></svg>Duplicados <span id="duplicateBadge" hidden></span></button>{% if demo_mode %}<span>Modo demo · cambios temporales</span>{% endif %}<form id="logoutForm" action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Cerrar sesión</button></form></div>
     </div>
     <span class="brand-version" title="Versión de Ciclorutas">v{{ version }}</span>
     <span class="brand-tagline">Mi archivo de rutas en bici</span>
@@ -95,10 +95,16 @@
 
   <dialog id="profileDialog" aria-label="Perfil de altura ampliado"></dialog>
   <dialog id="bikeDialog"><div class="stats-head"><h2>Mis bicicletas</h2><form method="dialog"><button aria-label="Cerrar">×</button></form></div><div class="bike-navigation"><select id="bikePicker" aria-label="Elegir bicicleta"></select><div id="bikeTabs" class="bike-tabs"><button data-tab="summary">Resumen</button><button data-tab="info">Ficha</button><button data-tab="history">Historial</button><button data-tab="sensors">Sensores</button></div></div><p id="bikeError" class="error" role="alert"></p><div id="bikeBody"></div></dialog>
+  <dialog id="duplicatesDialog" aria-labelledby="duplicatesTitle">
+    <div class="stats-head"><h2 id="duplicatesTitle">Duplicados</h2><form method="dialog"><button aria-label="Cerrar duplicados">×</button></form></div>
+    <p class="muted">Las actividades pendientes siguen visibles. Solo se fusionan con tu confirmación. Los archivos originales se conservan.</p>
+    <div class="duplicate-tools"><button id="duplicatesScan" class="primary" type="button">Analizar histórico</button><span id="duplicatesStatus" role="status" aria-live="polite"></span></div>
+    <div id="duplicatesBody"></div>
+  </dialog>
   <dialog id="importDialog" aria-labelledby="importTitle">
     <h2 id="importTitle">Importar actividades</h2>
     <div id="importDrop" class="import-drop">Arrastra aquí tus archivos FIT, GPX o TCX<br><input id="importFiles" type="file" accept=".fit,.gpx,.tcx" multiple></div>
-    <p>Hasta 32 MB por archivo. Los duplicados exactos se omiten.</p>
+    <p>Hasta 32 MB por archivo. Los duplicados exactos se omiten. Las posibles coincidencias se revisan en Duplicados.</p>
     <label hidden>Bicicleta de las actividades<select id="importBike"></select></label>
     <div id="importResults" role="status"></div>
     <div class="dialog-actions"><button id="importCancel">Cerrar</button><button id="importApply" class="primary" disabled>Importar</button></div>
@@ -178,6 +184,7 @@
   <script src="{{ url_for('static', filename='js/weather-view.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/tooltips.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/bikes.js', v=version) }}"></script>
+  <script src="{{ url_for('static', filename='js/duplicates.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/app.js', v=version) }}"></script>
 </body>
 </html>

@@ -66,6 +66,9 @@ def save(conn, body, bid=None):
             value=text(value or '',200)
             if key in ('chainrings','cassette') and value:
                 if not re.fullmatch(r'\d{1,3}(?:[-/]\d{1,3}){0,19}',value) or any(not 5<=int(x)<=100 for x in re.split('[-/]',value)): raise ValueError('Dentado inválido')
+            if key.endswith('_etrto') and value:
+                commercial=re.fullmatch(r'700\s*c?\s*[x×]\s*([1-9]\d{1,2})\s*c?',value,re.I)
+                if commercial: value=commercial[1]+'-622'
             if key.endswith('_etrto') and value and not re.fullmatch(r'[1-9]\d{1,2}-[1-9]\d{2}',value): raise ValueError('ETRTO inválido (ej. 40-622)')
             if key.endswith('_mount') and value not in ('','Tubeless','Cámara','Cámara con autosellante'): raise ValueError('Montaje inválido')
         extra.append(value)

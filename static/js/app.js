@@ -758,7 +758,7 @@
       const edit = el('button', '✎ Editar', 'annotation-edit');
       edit.type = 'button';
       const noteArea = document.createElement('textarea');
-      noteArea.value = route.note || ''; noteArea.maxLength = 5000;
+      noteArea.value = route.note || ''; noteArea.maxLength = Math.max(5000,noteArea.value.length);
       noteArea.setAttribute('aria-label','Anotaciones de la ruta');
       noteArea.placeholder = 'Añade aquí observaciones sobre la ruta…';
       const form = el('div', '', 'annotation-form'); form.hidden = true;
@@ -779,6 +779,12 @@
       if(annotation.open){form.hidden=false;read.hidden=true;edit.hidden=true;}
       annotation.append(heading,content);card.append(annotation);
 
+      if(route.sources?.length>1){
+        const sourceDetails=el('details','','detail-fold'),title=el('summary','Archivos de origen · '+route.sources.length),body=el('div','','annotation-content');
+        const primary=route.source_provenance?.primary;
+        for(const source of route.sources)body.append(el('div',source.filename+(source.id===primary?' · principal':'')));
+        const manage=el('button','Gestionar duplicados');manage.type='button';manage.onclick=()=>globalThis.Ciclorutas.Duplicates.open();body.append(manage);sourceDetails.append(title,body);card.append(sourceDetails);
+      }
       root.append(card);loadWeather(route,weather,drawVersion);
     }
 
@@ -1160,7 +1166,7 @@
           const r=await sendImport(file,true);
           if(r.status==='duplicate')importMessage(row,file,'Duplicado','warning');
           else if(r.status==='ready'){
-            importMessage(row,file,'Preparado'+(Number.isFinite(r.distance)?' · '+formatDistanceKm(r.distance):'')+(Number.isFinite(r.duration)?' · '+formatDuration(r.duration,false):''));
+            importMessage(row,file,(r.matches?'Posible duplicado · ':'Preparado')+(Number.isFinite(r.distance)?' · '+formatDistanceKm(r.distance):'')+(Number.isFinite(r.duration)?' · '+formatDuration(r.duration,false):''));
             importFiles.push({file,row});
           }else importMessage(row,file,'Archivo inválido o no se pudo cargar','error');
         }catch(e){importMessage(row,file,e.message||'Archivo inválido o no se pudo cargar','error');}
@@ -1172,12 +1178,12 @@
     $('importDrop').ondragover=e=>{e.preventDefault();};$('importDrop').ondrop=e=>{e.preventDefault();inspectImports([...e.dataTransfer.files]);};
     importApply.onclick=async()=>{
       if(importBusy||!importFiles.length)return;
-      importState(true);const ids=[];const failed=[];
+      importState(true);const ids=[];const failed=[];let pendingDuplicates=false;
       for(const {file,row} of importFiles){
         try{
           const r=await sendImport(file,false);
           if(r.status==='duplicate')importMessage(row,file,'Duplicado','warning');
-          else if(r.status==='imported'&&r.id){ids.push(r.id);importMessage(row,file,'Importado','success');}
+          else if(r.status==='imported'&&r.id){ids.push(r.id);pendingDuplicates=pendingDuplicates||!!r.matches;importMessage(row,file,r.matches?'Importado · revisar en Duplicados':'Importado',r.matches?'warning':'success');}
           else throw new Error('Archivo inválido o no se pudo cargar');
         }catch(e){importMessage(row,file,e.message||'Archivo inválido o no se pudo cargar','error');failed.push({file,row});}
       }
@@ -1187,11 +1193,12 @@
           const loaded=await load(true,ids);
           const selectedImported=loaded&&ids.includes(selected)&&!list.find(r=>r.id===selected)?.error;
           const clean=!importResults.querySelector('.import-error,.import-warning');
-          if(clean&&selectedImported){importDialog.close();status(ids.length===1?'Actividad importada.':`${ids.length} actividades importadas.`);$('status').classList.add('success');$('mobileMapStatus').classList.add('success');$('routes').querySelector('.routeitem.active')?.scrollIntoView({block:'nearest'});}
+          if(pendingDuplicates&&!failed.length){importDialog.close();globalThis.Ciclorutas.Duplicates.open();}else if(clean&&selectedImported){importDialog.close();status(ids.length===1?'Actividad importada.':`${ids.length} actividades importadas.`);$('status').classList.add('success');$('mobileMapStatus').classList.add('success');$('routes').querySelector('.routeitem.active')?.scrollIntoView({block:'nearest'});}
           else if(!selectedImported){importResults.append(el('div','Se guardaron las actividades, pero no se pudo abrir su ficha. Pulsa Actualizar para volver a cargar el listado.','import-warning'));}
         }
-      }finally{importState(false);}
+      }finally{importState(false);globalThis.Ciclorutas.Duplicates.refreshCount();}
     };
+    globalThis.Ciclorutas.Duplicates.init({reload:()=>load(true)});
     Bikes.init({routes:()=>trash?[]:list,filtered:()=>trash?[]:filteredRoutes(),reload:()=>load(),error:e=>status(e,true)});
     $('bikeFilter').onchange=()=>{if(!all&&!periodRoutes().some(r=>r.id===selected))selected=periodRoutes()[0]?.id||'';draw().catch(e=>status(e.message,true));};
     $('refresh').onclick = () => load(true);

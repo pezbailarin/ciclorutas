@@ -82,10 +82,47 @@ class AppTests(unittest.TestCase):
         with c.session_transaction() as session: token=session['csrf']
         self.assertEqual(c.post('/api/bikes',json={'name':'test'}).status_code,403)
         self.assertEqual(c.get('/api/bikes').get_json()[0]['name'],'Trek Checkpoint ALR 5 · demo')
+        routes=c.get('/api/routes').get_json()
+        self.assertEqual(len(routes),3)
+        self.assertTrue(all(not r.get('error') for r in routes))
+        self.assertTrue(any(r['filename']=='garmin-edge1050.fit' for r in routes))
         self.assertEqual(c.post('/api/bikes',json={'name':'test'},headers={'X-CSRF-Token':token}).status_code,200)
         with self.m.db() as conn: self.assertEqual(conn.execute('SELECT count(*) FROM bikes').fetchone()[0],0)
         c.post('/logout',data={'csrf_token':token})
         self.assertEqual(c.get('/api/routes').status_code,401)
+
+    def test_import_duplicate_pauses_and_group_merge(self):
+        start=dt.datetime(2025,8,1,15,tzinfo=dt.timezone.utc)
+        ids=[]
+        for variant in range(4):
+            points=[]
+            for i in range(0,3601,10):
+                delay=(240 if i>=600 else 0)+(360 if i>=1800 else 0) if variant%2==0 else 0
+                t=(start+dt.timedelta(seconds=i+delay)).isoformat()
+                points.append(f'<trkpt lat="{40+i*.00002}" lon="{-0.2+i*.00001}"><time>{t}</time><ele>{20+variant}</ele></trkpt>')
+            raw=('<gpx><trk><trkseg>'+''.join(points)+'</trkseg></trk></gpx>').encode()
+            def upload(preview=False):
+                data={'file':(io.BytesIO(raw),f'variant-{variant}.gpx')}
+                if preview: data['preview']='1'
+                return self.client.post('/api/import',data=data,content_type='multipart/form-data')
+            result=upload(True).get_json()
+            self.assertEqual(result['status'],'ready'); self.assertEqual(result['matches'],variant)
+            result=upload().get_json(); self.assertEqual(result['status'],'imported'); self.assertEqual(result['matches'],variant); ids.append(result['id'])
+        data=self.client.post('/api/duplicates').get_json()
+        self.assertEqual(len(data['candidates']),6); self.assertEqual(len(data['clusters']),1); self.assertTrue(data['clusters'][0]['complete'])
+        a,b,c,d=ids
+        for x,y in [(a,b),(c,d),(a,c)]:
+            response=self.client.post('/api/duplicates/merge',json={'a':x,'b':y,'keep':x})
+            self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+        data=self.client.get('/api/duplicates').get_json(); self.assertEqual(len(data['groups']),1); self.assertEqual(len(data['groups'][0]['sources']),4)
+        for x in [a,a,c]:
+            self.assertEqual(self.client.post('/api/duplicates/undo',json={'id':x}).status_code,200)
+        data=self.client.post('/api/duplicates').get_json(); self.assertEqual(len(data['candidates']),6)
+        response=self.client.post('/api/duplicates/merge',json={'ids':ids,'keep':a})
+        self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+        self.assertEqual(len(self.client.get('/api/duplicates').get_json()['groups'][0]['sources']),4)
+        for _ in range(3): self.assertEqual(self.client.post('/api/duplicates/undo',json={'id':a}).status_code,200)
+        self.assertEqual(len(self.client.post('/api/duplicates').get_json()['candidates']),6)
 
     def test_migration_preserves_legacy_poi(self):
         with self.m.db() as conn:

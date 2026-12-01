@@ -40,7 +40,13 @@ def read_xml(path):
         if point_count > MAX_ACTIVITY_MESSAGES: raise ValueError('Demasiados registros')
         lat=number(e.get('lat') if kind!='Trackpoint' else value(e,{'latitudedegrees'}))
         lon=number(e.get('lon') if kind!='Trackpoint' else value(e,{'longitudedegrees'}))
-        if lat is None or lon is None or abs(lat)>90 or abs(lon)>180: continue
+        if lat is None or lon is None or abs(lat)>90 or abs(lon)>180:
+            heart=next((x for x in e.iter() if tag(x)=='HeartRateBpm'),None)
+            hr=number(value(e,{'hr'}))
+            if hr is None and heart is not None: hr=number(value(heart,{'value'}))
+            sensor=dict(timestamp=timestamp(value(e,{'time'})),position_lat=None,position_long=None,altitude=number(value(e,{'ele','altitudemeters'})),speed=number(value(e,{'speed'})),distance=None,heart_rate=hr,cadence=number(value(e,{'cad','cadence'})),temperature=number(value(e,{'atemp','temperature'})),power=number(value(e,{'power','watts'})))
+            if sensor['timestamp'] and any(sensor[k] is not None for k in ('heart_rate','cadence','power','temperature','speed','altitude')): rows.append(sensor)
+            continue
         t=timestamp(value(e,{'time'})); alt=number(value(e,{'ele','altitudemeters'})); speed=number(value(e,{'speed'}))
         segment_start = prev is None
         if prev:
@@ -60,8 +66,8 @@ def read_xml(path):
         if hr is None:
             heart=next((x for x in e.iter() if tag(x)=='HeartRateBpm'),None)
             if heart is not None: hr=number(value(heart,{'value'}))
-        rows.append(dict(segment_start=segment_start,position_lat=round(lat*2**31/180),position_long=round(lon*2**31/180),timestamp=t,altitude=alt,speed=speed,distance=total,heart_rate=hr,cadence=number(value(e,{'cad','cadence'})),temperature=number(value(e,{'atemp','temperature'})),power=number(value(e,{'power','watts'}))))
-    if len(rows)<2 or total<=0: raise ValueError('Sin recorrido GPS válido')
+        rows.append(dict(recorded_distance=number(value(e,{'distancemeters'})) if kind=='Trackpoint' else None,segment_start=segment_start,position_lat=round(lat*2**31/180),position_long=round(lon*2**31/180),timestamp=t,altitude=alt,speed=speed,distance=total,heart_rate=hr,cadence=number(value(e,{'cad','cadence'})),temperature=number(value(e,{'atemp','temperature'})),power=number(value(e,{'power','watts'}))))
+    if sum(r.get('position_lat') is not None for r in rows)<2 or total<=0: raise ValueError('Sin recorrido GPS válido')
     times=[r['timestamp'] for r in rows if r['timestamp']]; duration=(max(times)-min(times)).total_seconds() if len(times)>1 else None
     summary=dict(start_time=min(times) if times else None,total_distance=total,total_elapsed_time=duration,total_timer_time=None)
     for key,out in [('speed','speed'),('heart_rate','heart_rate'),('cadence','cadence'),('power','power')]:
@@ -71,4 +77,34 @@ def read_xml(path):
     if timed_seconds: summary['avg_speed']=timed_distance/timed_seconds
     if sum(r['altitude'] is not None for r in rows)>1:
         summary['total_ascent']=ascent; summary['total_descent']=descent
+    if tag(root)=='TrainingCenterDatabase':
+        laps=[e for e in root.iter() if tag(e)=='Lap']
+        def direct(e,name):
+            return next((number(c.text) for c in e if tag(c)==name),None)
+        def summed(name):
+            vals=[direct(lap,name) for lap in laps]
+            return sum(vals) if vals and all(v is not None and v>=0 for v in vals) else None
+        activity=next((e for e in root.iter() if tag(e)=='Activity'),None)
+        declared_start=next((timestamp(c.text) for c in activity if tag(c)=='Id'),None) if activity is not None else None
+        # A declared activity start may precede the first GPS fix. Keep it when
+        # plausible, without treating a date in the filename as an observation.
+        if declared_start is not None and times and 0<=(min(times)-declared_start).total_seconds()<=86400:
+            summary['start_time']=declared_start
+            summary['total_elapsed_time']=(max(times)-declared_start).total_seconds()
+        distance=summed('DistanceMeters'); timer=summed('TotalTimeSeconds'); calories=summed('Calories')
+        if distance is not None and distance>0: summary['total_distance']=distance
+        if timer is not None and timer>0 and (summary['total_elapsed_time'] is None or timer<=summary['total_elapsed_time']+2):
+            summary['total_timer_time']=timer
+            if summary.get('total_elapsed_time') is None: summary['total_elapsed_time']=timer
+        if calories is not None: summary['total_calories']=calories
+        if distance is not None and summary['total_timer_time']: summary['avg_speed']=distance/summary['total_timer_time']
+        maxima=[direct(lap,'MaximumSpeed') for lap in laps]
+        if maxima and all(v is not None and v>=0 for v in maxima): summary['max_speed']=max(maxima)
+        # Native cumulative distance can be used if the recorded series is complete
+        # and monotonic; lap resets are not joined speculatively.
+        gps=[r for r in rows if r.get('position_lat') is not None]
+        ds=[r.get('recorded_distance') for r in gps]
+        if ds and all(v is not None and v>=0 for v in ds) and all(a<=b for a,b in zip(ds,ds[1:])) and ds[-1]>ds[0]:
+            for r in gps: r['distance']=r['recorded_distance']
+    for r in rows: r.pop('recorded_distance',None)
     return tuple([('record',r) for r in rows]+[('session',summary)])

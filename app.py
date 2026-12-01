@@ -23,11 +23,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import xml.etree.ElementTree as ET
 from fit_data import read_fit_messages
 import bikes
+import duplicates
 from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.4.5'
+VERSION = '3.5.1'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -211,6 +212,16 @@ with db() as conn:
     conn.execute('CREATE TABLE IF NOT EXISTS route_weather (id TEXT PRIMARY KEY, stamp TEXT NOT NULL, payload TEXT NOT NULL, retry REAL NOT NULL DEFAULT 0)')
     conn.execute('CREATE TABLE IF NOT EXISTS fit_hash (path TEXT PRIMARY KEY, stamp TEXT NOT NULL, digest TEXT NOT NULL)')
 
+with db() as conn:
+    conn.execute('CREATE TABLE IF NOT EXISTS duplicate_rejections (a TEXT NOT NULL,b TEXT NOT NULL, PRIMARY KEY(a,b))')
+    conn.execute('CREATE TABLE IF NOT EXISTS duplicate_candidates (a TEXT NOT NULL,b TEXT NOT NULL,payload TEXT NOT NULL, PRIMARY KEY(a,b))')
+    conn.execute('CREATE TABLE IF NOT EXISTS activity_fingerprints (id TEXT PRIMARY KEY,stamp TEXT NOT NULL,payload TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS activity_sources (member TEXT PRIMARY KEY, canonical TEXT NOT NULL, snapshot TEXT NOT NULL, sequence INTEGER NOT NULL)')
+    conn.execute('CREATE INDEX IF NOT EXISTS activity_sources_canonical ON activity_sources(canonical,sequence)')
+    conn.execute('CREATE TABLE IF NOT EXISTS duplicate_seen (id TEXT PRIMARY KEY, stamp TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS duplicate_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+
+
 def hidden_ids():
     with db() as conn:
         return {row[0] for row in conn.execute('SELECT id FROM hidden_routes')}
@@ -277,17 +288,22 @@ def all_route_files(include_hidden=False):
         _, _, files, hidden = _inventory
         return {rid:path for rid,path in files.items() if include_hidden or rid not in hidden}
 
-def _scan_route_files():
-    files = {
+def raw_route_files():
+    return {
         hashlib.sha256(path.name.encode()).hexdigest()[:24]: path
         for folder in (HISTORY, FIT, IMPORTS)
         for path in sorted(folder.iterdir() if folder.exists() else [])
         if path.is_file() and not path.is_symlink() and path.suffix.lower() in ('.fit','.gpx','.tcx') and not path.name.startswith('.')
     }
+    
+
+def _scan_route_files():
+    files = raw_route_files()
     with db() as conn:
+        merged = dict(conn.execute('SELECT member,canonical FROM activity_sources'))
         purged = {row[0] for row in conn.execute("SELECT id FROM purged_routes")}
         hidden = {row[0] for row in conn.execute("SELECT id FROM hidden_routes")}
-        protected = {row[0] for row in conn.execute("SELECT id FROM route_names UNION SELECT id FROM route_notes UNION SELECT route FROM poi UNION SELECT route FROM immich_imports UNION SELECT id FROM personalized_routes UNION SELECT id FROM route_bikes WHERE bike_id IS NOT NULL OR source='manual'")} | hidden | purged
+        protected = {row[0] for row in conn.execute("SELECT id FROM route_names UNION SELECT id FROM route_notes UNION SELECT route FROM poi UNION SELECT route FROM immich_imports UNION SELECT id FROM personalized_routes UNION SELECT id FROM route_bikes WHERE bike_id IS NOT NULL OR source='manual'")} | hidden | purged | set(merged) | set(merged.values())
         known = {row[0] for row in conn.execute('SELECT id FROM route_summary UNION SELECT id FROM route_added')}
         hashes = {row['path']: (row['stamp'], row['digest']) for row in conn.execute('SELECT * FROM fit_hash')}
     groups = {}; updates = []
@@ -310,7 +326,7 @@ def _scan_route_files():
         owned = [rid for rid in ids if rid in protected]
         if owned: keep.update(owned)  # Never hide two independently annotated copies.
         else: keep.add(min(ids, key=lambda rid: (rid not in known, files[rid].parent != FIT, files[rid].name)))
-    result = {rid:path for rid,path in files.items() if rid in keep and rid not in purged}
+    result = {rid:path for rid,path in files.items() if rid in keep and rid not in purged and rid not in merged}
     # Register first discovery once, even when summaries are regenerated.
     with db() as conn:
         recorded = {row[0] for row in conn.execute('SELECT id FROM route_added')}
@@ -328,10 +344,41 @@ def _scan_route_files():
 
 def fit_stamp(path):
     st = path.stat()
-    return f"{'v4' if path.suffix.lower() != '.fit' else 'v3'}:{st.st_mtime_ns}:{st.st_size}"
+    return f"{'v6' if path.suffix.lower() != '.fit' else 'v3'}:{st.st_mtime_ns}:{st.st_size}"
+
+
+def group_paths(rid,path):
+    with db() as conn:
+        members=[r[0] for r in conn.execute('SELECT member FROM activity_sources WHERE canonical=? ORDER BY sequence',(rid,))]
+    if not members: return [(rid,path)]
+    raw=raw_route_files()
+    if any(m not in raw for m in members): raise ValueError('Falta un archivo de origen de la actividad fusionada')
+    return [(rid,path)]+[(m,raw[m]) for m in members]
+
+
+def activity_stamp(rid,path):
+    sources=group_paths(rid,path)
+    if len(sources)==1: return fit_stamp(path)
+    return 'merge2:'+hashlib.sha256(json.dumps([(m, str(p),fit_stamp(p)) for m,p in sources]).encode()).hexdigest()
+
+
+_merged_lock=threading.RLock()
+_merged_cache=None
+
+def activity_messages(rid,path):
+    global _merged_cache
+    sources=group_paths(rid,path)
+    if len(sources)==1: return read_fit_messages(path),{'primary':rid}
+    key=tuple((m,str(p),fit_stamp(p)) for m,p in sources)
+    with _merged_lock:
+        if _merged_cache is not None and _merged_cache[0]==key: return _merged_cache[1]
+        result=duplicates.combine([(m,p,read_fit_messages(p)) for m,p in sources])
+        if sum(k=='record' for k,r in result[0])<=30000: _merged_cache=(key,result)
+        return result
+
 
 def parse_fit(route_id, path):
-    stamp = fit_stamp(path)
+    stamp = activity_stamp(route_id,path)
     with db() as conn:
         row = conn.execute(
             'SELECT payload FROM cache WHERE id=? AND stamp=?',
@@ -353,7 +400,7 @@ def parse_fit(route_id, path):
         'avg_power', 'max_power'
     )
 
-    messages = read_fit_messages(path)
+    messages, provenance = activity_messages(route_id,path)
     for message_name, values in messages:
         if message_name == 'record':
             distance = values.get('distance')
@@ -378,6 +425,7 @@ def parse_fit(route_id, path):
 
     zero_distance = bool(session_distances) and all(d == 0 for d in session_distances) and not record_movement
     result = {'id': route_id, 'filename': path.name.split('--',1)[-1] if path.parent == IMPORTS else path.name, 'points': points, 'zero_distance': zero_distance, 'sensors': bikes.sensor_keys(messages), **summary}
+    if len(provenance)>1: result['source_provenance']=provenance
     with db() as conn:
         conn.execute('BEGIN IMMEDIATE')
         if not conn.execute('SELECT 1 FROM purged_routes WHERE id=?',(route_id,)).fetchone():
@@ -386,7 +434,7 @@ def parse_fit(route_id, path):
 
 
 def compact_summary(route_id, path):
-    stamp = fit_stamp(path)
+    stamp = activity_stamp(route_id,path)
     with db() as conn:
         row = conn.execute('SELECT payload FROM route_summary WHERE id=? AND stamp=?', (route_id, stamp)).fetchone()
     if row:
@@ -429,7 +477,7 @@ def overview(route_id, path):
         return _overview(route_id, path)
 
 def _overview(route_id, path):
-    stamp = 'overview1:' + fit_stamp(path)
+    stamp = 'overview1:' + activity_stamp(route_id,path)
     with db() as conn:
         row = conn.execute('SELECT payload FROM route_overview WHERE id=? AND stamp=?', (route_id, stamp)).fetchone()
     if row: return json.loads(row[0])
@@ -467,6 +515,218 @@ def index():
     return render_template('index.html', carto_key='' if DEMO_ROOT else os.environ.get('CARTO_API_KEY', ''), immich_dark_style='https://tiles.immich.cloud/v1/style/dark.json' if DEMO_ROOT else os.environ.get('CICLORUTAS_IMMICH_DARK_STYLE', 'https://tiles.immich.cloud/v1/style/dark.json'), immich_light_style='https://tiles.immich.cloud/v1/style/light.json' if DEMO_ROOT else os.environ.get('CICLORUTAS_IMMICH_LIGHT_STYLE', 'https://tiles.immich.cloud/v1/style/light.json'), version=VERSION)
 
 
+
+def duplicate_fingerprint(rid,path):
+    stamp='fingerprint3:'+activity_stamp(rid,path)
+    with db() as conn:
+        row=conn.execute('SELECT payload FROM activity_fingerprints WHERE id=? AND stamp=?',(rid,stamp)).fetchone()
+    if row: return json.loads(row[0])
+    points=duplicates.fingerprint(activity_messages(rid,path)[0])
+    reduced=duplicates.reduce_track(points)
+    with db() as conn: conn.execute('INSERT OR REPLACE INTO activity_fingerprints VALUES (?,?,?)',(rid,stamp,json.dumps(reduced,separators=(',',':'))))
+    return reduced
+
+
+def scan_duplicates(only=None, incoming=None):
+    files=all_route_files()
+    tracks={}; errors=0
+    for rid,path in files.items():
+        try: tracks[rid]=duplicate_fingerprint(rid,path)
+        except Exception as exc:
+            errors+=1; log_fit_error(rid,exc)
+    if incoming is not None: tracks['incoming']=duplicates.reduce_track(duplicates.fingerprint(incoming))
+    with db() as conn:
+        rejected={tuple(r) for r in conn.execute('SELECT a,b FROM duplicate_rejections')}
+        members={rid:{rid} for rid in tracks}
+        for member,canonical in conn.execute('SELECT member,canonical FROM activity_sources'):
+            if canonical in members: members[canonical].add(member)
+    found=[]
+    ordered=sorted((v[0][0],v[-1][0],rid) for rid,v in tracks.items() if duplicates.timed(v))
+    pairs=[]
+    for i,(start,end,rid) in enumerate(ordered):
+        for other_start,other_end,other in ordered[i+1:]:
+            if other_start>=end: break
+            if only is None or only in (rid,other): pairs.append(tuple(sorted((rid,other))))
+    for rid,v in tracks.items():
+        if len(v)<2 or duplicates.timed(v): continue
+        for other,w in tracks.items():
+            if rid==other or len(w)<2 or (not duplicates.timed(w) and other<rid): continue
+            if only is None or only in (rid,other): pairs.append(tuple(sorted((rid,other))))
+    for a,b in pairs:
+        if any(tuple(sorted((x,y))) in rejected for x in members[a] for y in members[b]): continue
+        result=duplicates.compare(tracks[a],tracks[b])
+        if result: found.append(dict(a=a,b=b,**result))
+    if incoming is None:
+        with db() as conn:
+            if only is None: conn.execute('DELETE FROM duplicate_candidates')
+            else: conn.execute('DELETE FROM duplicate_candidates WHERE a=? OR b=?',(only,only))
+            conn.executemany('INSERT OR REPLACE INTO duplicate_candidates SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM duplicate_rejections WHERE a=? AND b=?)',[(r['a'],r['b'],json.dumps(r),r['a'],r['b']) for r in found])
+    return found,errors
+
+
+
+_discovery_lock=threading.Lock()
+
+def check_new_duplicates():
+    if not _discovery_lock.acquire(blocking=False): return
+    try:
+        files=all_route_files()
+        stamps={rid:fit_stamp(path) for rid,path in files.items()}
+        with db() as conn:
+            initialized=conn.execute("SELECT 1 FROM duplicate_config WHERE key='baseline'").fetchone()
+            known=dict(conn.execute('SELECT id,stamp FROM duplicate_seen'))
+            if not initialized:
+                conn.executemany('INSERT OR IGNORE INTO duplicate_seen VALUES (?,?)',stamps.items())
+                conn.execute("INSERT OR IGNORE INTO duplicate_config VALUES ('baseline','1')")
+                return
+        for rid,stamp in stamps.items():
+            if known.get(rid)==stamp: continue
+            scan_duplicates(only=rid)
+            with db() as conn: conn.execute('INSERT OR REPLACE INTO duplicate_seen VALUES (?,?)',(rid,stamp))
+    finally: _discovery_lock.release()
+
+
+def duplicate_loop():
+    while True:
+        try: check_new_duplicates()
+        except Exception as exc: app.logger.warning('event=duplicate_scan_failed error=%s',type(exc).__name__)
+        time.sleep(60)
+
+@app.route('/api/duplicates',methods=['GET','POST'])
+def duplicate_list():
+    errors=0
+    if request.method=='POST': _,errors=scan_duplicates()
+    files=all_route_files()
+    with db() as conn: rows=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM duplicate_candidates')]
+    result=[]
+    for r in rows:
+        if r['a'] not in files or r['b'] not in files: continue
+        for key in ('a','b'):
+            rid=r[key]
+            try: route=compact_summary(rid,files[rid])
+            except Exception as exc:
+                log_fit_error(rid,exc); route={'filename':files[rid].name,'error':'Archivo no disponible'}
+            r[key+'_name']=route_name(rid,default_route_name(route)); r[key+'_file']=route['filename']; r[key+'_start']=route.get('start_time'); r[key+'_summary']={k:route.get(k) for k in ('total_distance','total_elapsed_time','total_timer_time','avg_heart_rate','max_heart_rate','avg_cadence','total_ascent','avg_speed','total_calories')}
+            with db() as conn:
+                r[key+'_bike']=next((dict(x) for x in conn.execute('SELECT rb.source, rb.bike_id, b.name FROM route_bikes rb LEFT JOIN bikes b ON rb.bike_id=b.id WHERE rb.id=?',(rid,))),None)
+                r[key+'_poi']=conn.execute('SELECT COUNT(*) FROM poi WHERE route=?',(rid,)).fetchone()[0]
+                r[key+'_group']=conn.execute('SELECT COUNT(*) FROM activity_sources WHERE canonical=?',(rid,)).fetchone()[0]
+                added=conn.execute('SELECT added FROM route_added WHERE id=?',(rid,)).fetchone(); r[key+'_added']=added[0] if added else None
+        result.append(r)
+    return jsonify(candidates=result,clusters=duplicates.candidate_clusters((r['a'],r['b']) for r in result),groups=duplicate_groups(),errors=errors)
+
+
+@app.get('/api/duplicates/count')
+def duplicate_count():
+    files=all_route_files()
+    with db() as conn: count=len(duplicates.candidate_clusters((a,b) for a,b in conn.execute('SELECT a,b FROM duplicate_candidates') if a in files and b in files))
+    return jsonify(count=count)
+
+
+@app.post('/api/duplicates/reject')
+def duplicate_reject():
+    body=json_object(); a=body.get('a'); b=body.get('b')
+    if not isinstance(a,str) or not isinstance(b,str) or a==b: return jsonify(error='Coincidencia inválida'),400
+    a,b=sorted((a,b))
+    with db() as conn:
+        if not conn.execute('SELECT 1 FROM duplicate_candidates WHERE a=? AND b=?',(a,b)).fetchone(): return jsonify(error='Coincidencia no encontrada'),404
+        conn.execute('INSERT OR IGNORE INTO duplicate_rejections VALUES (?,?)',(a,b))
+        conn.execute('DELETE FROM duplicate_candidates WHERE a=? AND b=?',(a,b))
+    return jsonify(ok=True)
+
+
+def clear_activity_caches(conn,rid):
+    for table in ('route_summary','route_overview','route_weather','activity_fingerprints'):
+        conn.execute(f'DELETE FROM {table} WHERE id=?',(rid,))
+    conn.execute('DELETE FROM cache WHERE id IN (?,?)',(rid,'elevation:'+rid))
+    conn.execute('DELETE FROM immich_scans WHERE route=?',(rid,))
+
+
+@app.post('/api/duplicates/merge')
+@photo_write
+def duplicate_merge():
+    body=json_object(); keep=body.get('keep'); ids=body.get('ids',[body.get('a'),body.get('b')])
+    if not isinstance(ids,list) or not 2<=len(ids)<=20 or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids) or keep not in ids: return jsonify(error='Selección inválida'),400
+    drops=sorted(i for i in ids if i!=keep)
+    files=all_route_files()
+    if any(i not in files for i in ids): return jsonify(error='Actividad no disponible'),409
+    pairs=[tuple(sorted((a,b))) for i,a in enumerate(ids) for b in ids[i+1:]]
+    try:
+        tracks={i:duplicate_fingerprint(i,files[i]) for i in ids}
+        if any(not duplicates.compare(tracks[a],tracks[b]) for a,b in pairs): return jsonify(error='No todas las coincidencias son válidas; analiza de nuevo'),409
+        paths=[item for i in ids for item in group_paths(i,files[i])]
+        if len(set(m for m,p in paths))!=len(paths): return jsonify(error='Fuentes repetidas'),409
+        duplicates.combine([(m,p,read_fit_messages(p)) for m,p in paths])
+    except Exception as exc:
+        log_fit_error(keep,exc); return jsonify(error='No se pueden leer todos los archivos de origen'),409
+    try:
+        with db() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            for a,b in pairs:
+                if not conn.execute('SELECT 1 FROM duplicate_candidates WHERE a=? AND b=?',(a,b)).fetchone(): return jsonify(error='No todas las coincidencias están pendientes'),409
+            for rid in ids:
+                if conn.execute('SELECT 1 FROM activity_sources WHERE member=?',(rid,)).fetchone() or conn.execute('SELECT 1 FROM hidden_routes WHERE id=? UNION SELECT 1 FROM purged_routes WHERE id=?',(rid,rid)).fetchone(): return jsonify(error='Actividad no disponible'),409
+            # Respect a previous manual rejection even across groups of sources.
+            groups={i:[i]+[r[0] for r in conn.execute('SELECT member FROM activity_sources WHERE canonical=?',(i,))] for i in ids}
+            for a,b in pairs:
+                if any(conn.execute('SELECT 1 FROM duplicate_rejections WHERE a=? AND b=?',tuple(sorted((x,y)))).fetchone() for x in groups[a] for y in groups[b]): return jsonify(error='Existe una coincidencia descartada entre archivos de estos grupos'),409
+            choice=body.get('bike_choice')
+            if len(ids)>2:
+                manual={i:duplicates.metadata(conn,i)['route_bikes'] for i in ids}
+                manual={i:v for i,v in manual.items() if v and v[1]=='manual'}
+                if len({v[0] for v in manual.values()})>1 and choice not in manual: raise duplicates.BikeConflict('Selecciona qué bicicleta manual conservar')
+                selected=manual.get(choice)
+                if selected:
+                    # Merge the selected manual assignment first, then preserve it.
+                    if choice!=keep: drops.remove(choice); drops.insert(0,choice)
+            for drop in drops:
+                decision=choice if len(ids)==2 else (drop if drop==choice else keep if choice else None)
+                duplicates.merge_metadata(conn,keep,drop,decision)
+            for rid in ids: clear_activity_caches(conn,rid)
+    except duplicates.BikeConflict as exc: return jsonify(error=str(exc),bike_conflict=True),409
+
+    invalidate_inventory()
+    try: scan_duplicates(only=keep)
+    except Exception as exc: log_fit_error(keep,exc)
+    return jsonify(ok=True,id=keep)
+
+
+@app.post('/api/duplicates/undo')
+@photo_write
+def duplicate_undo():
+    rid=json_object().get('id')
+    if not isinstance(rid,str): return jsonify(error='Actividad inválida'),400
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT * FROM activity_sources WHERE canonical=? ORDER BY sequence DESC LIMIT 1',(rid,)).fetchone()
+        if not row: return jsonify(error='No hay fusiones que deshacer'),404
+        snap=json.loads(row['snapshot']); member=row['member']
+        if any(i not in raw_route_files() for i in [rid,member]+snap.get('children',[])): return jsonify(error='Falta un archivo original; recupéralo antes de separar'),409
+        duplicates.undo_metadata(conn,rid,row)
+        for item in (rid,member): clear_activity_caches(conn,item)
+    invalidate_inventory()
+    try:
+        scan_duplicates(only=rid)
+        scan_duplicates(only=member)
+    except Exception as exc: log_fit_error(member,exc)
+    return jsonify(ok=True,id=rid,separated=member)
+
+
+def duplicate_groups():
+    raw=raw_route_files(); groups={}
+    with db() as conn:
+        for row in conn.execute('SELECT member,canonical,sequence FROM activity_sources ORDER BY sequence'):
+            groups.setdefault(row['canonical'],[]).append(row['member'])
+    out=[]
+    for rid,members in groups.items():
+        ids=[rid]+members; sources=[dict(id=i,filename=raw[i].name.split('--',1)[-1] if i in raw else '(archivo ausente)') for i in ids]
+        provenance={}
+        if all(i in raw for i in ids):
+            try: _,provenance=activity_messages(rid,raw[rid])
+            except Exception as exc: log_fit_error(rid,exc)
+        out.append(dict(id=rid,name=route_name(rid,sources[0]['filename']),sources=sources,provenance=provenance))
+    return out
+
 @app.post('/api/import')
 def import_activity():
     upload = request.files.get('file')
@@ -499,7 +759,8 @@ def import_activity():
                 raise ValueError('Distancia cero')
             if preview:
                 summary = next((v for k,v in reversed(records) if k=='session'), {})
-                return jsonify(status='ready', distance=summary.get('total_distance'), duration=summary.get('total_elapsed_time'))
+                matches,_=scan_duplicates(only='incoming',incoming=records)
+                return jsonify(status='ready', distance=summary.get('total_distance'), duration=summary.get('total_elapsed_time'), matches=len(matches))
             rid=hashlib.sha256(target.name.encode()).hexdigest()[:24]
             choice=request.form.get('bike_id','auto')
             published = False
@@ -518,7 +779,10 @@ def import_activity():
                 raise
         invalidate_inventory()
         app.logger.info('event=activity_imported format=%s',suffix)
-        return jsonify(status='imported', id=hashlib.sha256(target.name.encode()).hexdigest()[:24])
+        try: matches,_=scan_duplicates(only=rid)
+        except Exception as exc:
+            log_fit_error(rid,exc); matches=[]
+        return jsonify(status='imported', id=rid, matches=len(matches))
     except Exception:
         return jsonify(error='Archivo inválido o no se pudo cargar'), 400
     finally: temp.unlink(missing_ok=True)
@@ -675,6 +939,8 @@ def route_detail(route_id):
         abort(404)
     route = parse_fit(route_id, path)
     route['name'] = resolved_route_name(route)
+    if 'source_provenance' in route:
+        route['sources']=[dict(id=i,filename=p.name.split('--',1)[-1]) for i,p in group_paths(route_id,path)]
     route['note'] = route_note(route_id)
     with db() as conn:
         conn.execute('BEGIN IMMEDIATE')
@@ -687,7 +953,7 @@ def route_detail(route_id):
 def elevation(route_id):
     path = all_route_files().get(route_id)
     if not path: abort(404)
-    stamp = ("elevation10:" if path.suffix.lower() != ".fit" else "elevation9:") + f"{path.stat().st_mtime_ns}:{path.stat().st_size}"
+    stamp = 'elevation11:' + activity_stamp(route_id,path)
     key = 'elevation:' + route_id
     with db() as conn:
         row = conn.execute('SELECT payload FROM cache WHERE id=? AND stamp=?', (key, stamp)).fetchone()
@@ -696,7 +962,7 @@ def elevation(route_id):
     records = []
     previous = None
     gps_distance = 0.0
-    for message_name, d in read_fit_messages(path):
+    for message_name, d in activity_messages(route_id,path)[0]:
         if message_name != 'record': continue
         if d.get('segment_start'): previous = None
         lat, lon = d.get('position_lat'), d.get('position_long')
@@ -755,7 +1021,7 @@ def save_route_note(route_id):
         abort(404)
     payload = json_object()
     note = payload.get('note', '')
-    if not isinstance(note, str) or len(note) > 5000:
+    if not isinstance(note, str) or len(note) > max(5000,len(route_note(route_id))):
         abort(400, 'Anotación inválida')
     note = note.strip()
     with db() as conn:
@@ -795,6 +1061,8 @@ def restore_route(route_id):
 def purge_route(route_id):
     with db() as conn:
         conn.execute('BEGIN IMMEDIATE')
+        if conn.execute('SELECT 1 FROM activity_sources WHERE canonical=? OR member=?',(route_id,route_id)).fetchone():
+            return jsonify(error='Separa las fuentes de la actividad antes de eliminarla definitivamente'),409
         if not conn.execute('SELECT 1 FROM hidden_routes WHERE id=?', (route_id,)).fetchone():
             return jsonify(error='Solo se pueden eliminar definitivamente rutas de la papelera'), 409
         photos = [r[0] for r in conn.execute('SELECT photo FROM poi WHERE route=? AND photo IS NOT NULL', (route_id,))]
@@ -977,7 +1245,7 @@ def gpx(route_id):
     track = ET.SubElement(root, 'trk')
     ET.SubElement(track, 'name').text = resolved_route_name(route)
     segment = None
-    for message_name, d in read_fit_messages(path):
+    for message_name, d in activity_messages(route_id,path)[0]:
         if message_name != 'record': continue
         lat, lon = d.get('position_lat'), d.get('position_long')
         if lat is None or lon is None: continue
@@ -1098,7 +1366,7 @@ def sync_route(route_id, route, restore=False):
             with photo_lock(), db() as conn:
                 conn.execute('BEGIN IMMEDIATE')
                 if not immich_import_allowed(conn, aid, route_id, restore): continue
-                if conn.execute('SELECT 1 FROM hidden_routes WHERE id=? UNION SELECT 1 FROM purged_routes WHERE id=?',(route_id,route_id)).fetchone(): continue
+                if conn.execute('SELECT 1 FROM hidden_routes WHERE id=? UNION SELECT 1 FROM purged_routes WHERE id=? UNION SELECT 1 FROM activity_sources WHERE member=?',(route_id,route_id,route_id)).fetchone(): continue
                 tmp.replace(target)
                 conn.execute('INSERT INTO poi (id,route,lat,lon,name,note,photo) VALUES (?,?,?,?,?,?,?)',(poi_id,route_id,lat,lon,'Foto · '+taken.astimezone(LOCAL_ZONE).strftime('%H:%M'),'Importada desde Immich',name))
                 conn.execute('INSERT OR REPLACE INTO immich_imports VALUES (?,?,?)',(aid,route_id,poi_id))
@@ -1122,7 +1390,7 @@ def sync_photos(history=False, route_id=None, restore=False):
             if route.get('zero_distance'): continue
             start=utc_time(route.get('start_time'))
             if not start: continue
-            stamp=str(path.stat().st_mtime_ns)+':'+str(path.stat().st_size)
+            stamp=activity_stamp(rid,path)
             previous=scans.get(rid)
             if not history and previous and previous['stamp']==stamp and (now-start.timestamp()>7*86400 or now-previous['scanned']<900): continue
             count+=sync_route(rid,parse_fit(rid,path),restore)
@@ -1182,7 +1450,7 @@ def warm_overviews():
                 cached = dict(conn.execute('SELECT id,stamp FROM route_overview'))
             for rid,path in all_route_files().items():
                 try:
-                    if cached.get(rid) != 'overview1:' + fit_stamp(path):
+                    if cached.get(rid) != 'overview1:' + activity_stamp(rid,path):
                         overview(rid,path)
                         time.sleep(1)
                 except Exception as exc:
@@ -1197,9 +1465,9 @@ def warm_overviews():
 WEATHER_ENABLED = not DEMO_ROOT and os.environ.get('CICLORUTAS_WEATHER','1') != '0'
 _weather_wake = threading.Event()
 
-def weather_seed(path):
+def weather_seed(path, rid=None):
     temps, positions = [], []
-    for message_name, d in read_fit_messages(path):
+    for message_name, d in (activity_messages(rid,path)[0] if rid is not None else read_fit_messages(path)):
         if message_name != 'record': continue
         t = d.get('temperature')
         if isinstance(t,(int,float)) and math.isfinite(t): temps.append(t)
@@ -1247,14 +1515,14 @@ def weather_loop():
             with db() as conn: cached={r['id']:dict(r) for r in conn.execute('SELECT * FROM route_weather')}
             for rid,path in reversed(list(files.items())):
                 try:
-                    stamp=fit_stamp(path); old=cached.get(rid)
+                    stamp=activity_stamp(rid,path); old=cached.get(rid)
                     if old and old['stamp']==stamp:
                         payload=json.loads(old['payload'])
                         if payload['state']=='unavailable' or old['retry']>time.time(): continue
                         if payload['state']=='ok' and 'weather_code' in (payload.get('wind') or {}): continue
                     else:
                         if compact_summary(rid,path).get('zero_distance'): continue
-                        payload=weather_seed(path); save_weather(rid,stamp,payload)
+                        payload=weather_seed(path,rid); save_weather(rid,stamp,payload)
                     if payload['state']=='unavailable': continue
                     if not WEATHER_ENABLED: continue
                     try:
@@ -1272,7 +1540,7 @@ def route_weather(route_id):
     path=all_route_files().get(route_id)
     if not path: abort(404)
     with db() as conn:
-        row=conn.execute('SELECT payload FROM route_weather WHERE id=? AND stamp=?',(route_id,fit_stamp(path))).fetchone()
+        row=conn.execute('SELECT payload FROM route_weather WHERE id=? AND stamp=?',(route_id,activity_stamp(route_id,path))).fetchone()
     if not row: _weather_wake.set()
     result=json.loads(row[0]) if row else {'temperature':None,'wind':None,'state':'pending'}
     if not WEATHER_ENABLED: result['state']='disabled'
@@ -1292,7 +1560,7 @@ def start_background_workers():
             return
         _background_started = True
         app.logger.info('event=startup version=%s', VERSION)
-        jobs = [(weather_loop, 'route-weather')]
+        jobs = [(weather_loop, 'route-weather'), (duplicate_loop,'route-duplicates')]
         if IMMICH_ENABLED:
             jobs.append((sync_loop, 'immich-sync'))
         if os.environ.get('CICLORUTAS_WARMUP', '1') != '0':

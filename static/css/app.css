@@ -772,3 +772,19 @@ button:disabled,select:disabled,input:disabled{cursor:default}
   #bikeDialog .bike-tabs button{min-width:0;padding:5px 2px;font-size:12px}
   #bikeDialog>#bikeBody{scrollbar-gutter:auto}
 }
+
+@media(min-width:981px){#profileExpand{display:none}}
+.bike-summary-photo.bike-photo-edit{cursor:pointer;background:var(--surface);border:1px dashed var(--line);border-radius:8px;color:#888}
+
+/* Duplicate review — deliberately does not alter the route-list layout. */
+#duplicatesDialog{width:min(820px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+#duplicateBadge{margin-left:auto;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:1px 7px;font-size:12px}
+#duplicateBadge[hidden]{display:none}
+.duplicate-tools,.duplicate-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.duplicate-card{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.duplicate-card h3{margin:0 0 6px}.duplicate-card p{margin:6px 0}
+.duplicate-card label{display:block;margin:10px 0}.duplicate-card select{width:100%;margin-top:5px}
+.duplicate-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;margin:10px 0}
+.duplicate-table th,.duplicate-table td{text-align:left;vertical-align:top;padding:6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.duplicate-table th:first-child{width:26%}.duplicate-table tr:not(:first-child) th{font-weight:500}
+@media(max-width:600px){#duplicatesDialog{width:calc(100% - 12px);max-height:calc(100dvh - 12px);padding:10px}.duplicate-card{padding:9px}.duplicate-table{font-size:12px}.duplicate-table td,.duplicate-table th{padding:4px}}

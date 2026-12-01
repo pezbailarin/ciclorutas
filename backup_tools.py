@@ -117,7 +117,7 @@ def backup():
         with contextlib.closing(sqlite3.connect(target)) as dst:
             tables = {r[0] for r in dst.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             with dst:
-                for table in ('cache','route_overview','route_summary','fit_hash'):
+                for table in ('cache','route_overview','route_summary','fit_hash','activity_fingerprints'):
                     if table in tables: dst.execute('DELETE FROM '+table)
             dst.execute('VACUUM')
         files = {str(p.relative_to(stage)):digest(p) for p in (stage/'data').rglob('*') if p.is_file()}

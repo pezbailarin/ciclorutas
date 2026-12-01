@@ -1,3 +1,22 @@
+# 3.5.1
+
+- Segundo detector por trazado ordenado para actividades con relojes desfasados por pausas; coincidencias temporales y espaciales siguen requiriendo confirmación.
+- Alineación conservadora de sensores por anclas GPS recíprocas; no se incorporan mediciones si la alineación no es fiable.
+- Duplicados agrupados por componentes; fusión múltiple disponible solo si coinciden todos los pares y ninguna coincidencia fue rechazada.
+- Fusión de grupos existentes con separación reversible, recuperando la composición anterior. Las fusiones múltiples se deshacen por pasos en orden inverso.
+- Tercera actividad de demostración Garmin Edge 1050, asignada a la bicicleta de carretera, con POI ficticios.
+- Sin cambios de esquema SQLite; se invalidan las cachés de actividades fusionadas y las huellas de comparación. Analizar histórico para recalcular coincidencias existentes.
+- Sigue sin concatenar trazados parciales ni ponderar todas las medias por pausas. Las pruebas Docker/Flask/FIT deben ejecutarse en destino.
+
+# 3.5.0-beta.1 — versión de prueba
+
+- Detección de coincidencias GPS y temporales, incluidos registros parciales y formatos distintos.
+- Revisión manual en el menú Duplicados, búsqueda bajo demanda del histórico y detección de archivos nuevos.
+- Fusión reversible con archivos originales intactos, conservación de POI, anotaciones y asignaciones; selección automática de fuente técnica y aportaciones complementarias.
+- Normalización de cubiertas 700C, cambio de foto desde la imagen, dibujo de bicicleta sin foto y ampliación del perfil solo en pantallas pequeñas.
+- Fichas, historial y POI ficticios ampliados en demo.
+- Limitaciones de esta beta: no se unen dos grupos previamente fusionados directamente; se debe separar uno primero. No se concatenan automáticamente trazados parciales. La fuente técnica se elige automáticamente; las medias de sensores complementarios se calculan sobre muestras válidas, sin ponderación completa por pausas. Pendientes las pruebas de integración con Docker y el lector FIT real.
+
 # 3.4.5
 
 - Ficha de bicicletas con cabecera fija y contenido desplazable en pantallas pequeñas.
