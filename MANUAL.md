@@ -2,15 +2,15 @@
 
 ## Explorar las rutas
 
-Selecciona una actividad en el listado para ver su trazado, estadísticas y perfil. El título y la distancia de las rutas aún no personalizadas aparecen en gris hasta que cambies su nombre, añadas una anotación o edites un punto de interés. Las fotos automáticas no cambian este estado. Puedes buscar por nombre, fecha, anotaciones o puntos de interés, y ordenar por los criterios disponibles. El calendario filtra por día o mes; vuelve a pulsar su control activo para quitar el filtro. El botón Actualizar vuelve a leer las actividades disponibles.
+Selecciona una actividad en el listado para ver su trazado, estadísticas y perfil. Un punto ámbar identifica las rutas pendientes de personalizar hasta que cambies su nombre, añadas una anotación o edites un punto de interés. Las fotos automáticas no cambian este estado. Puedes buscar por nombre, fecha, anotaciones o puntos de interés, y ordenar por los criterios disponibles. El orden Incorporación muestra cuándo se añadió una actividad al archivo, independientemente de cuándo se realizó. Para rutas ya existentes se estima a partir de la fecha del archivo cuando hay un resumen previo. Las anotaciones y los puntos de interés se despliegan desde sus cabeceras; para modificar las notas pulsa Editar. Si no hay anotaciones, aparece el campo de edición abierto automáticamente. Los interruptores de la cabecera muestran u ocultan los paneles. El calendario filtra por día o mes; vuelve a pulsar su control activo para quitar el filtro. El botón Actualizar vuelve a leer las actividades disponibles.
 
-En el ordenador, las flechas izquierda y derecha permiten pasar a la ruta anterior o siguiente cuando no estás escribiendo ni manipulando el mapa. En el móvil, usa las pestañas Rutas, Mapa y Detalles.
+En el ordenador, las flechas izquierda y derecha permiten pasar a la ruta anterior o siguiente cuando no estás escribiendo ni manipulando el mapa. En el móvil, usa las pestañas Rutas, Mapa, Altura y Detalles.
 
 ## Mapas y perfil
 
 El menú Mapa permite elegir el fondo cartográfico y activar capas adicionales. La capa de itinerarios ciclistas permite ajustar su transparencia. Puedes mostrar todas las rutas juntas o usar el mapa de calor para descubrir los lugares que más frecuentas. El menú Trazado permite colorear el recorrido por velocidad, pendiente, altitud, frecuencia cardíaca o cadencia, y añadir marcas cada cinco kilómetros. Los datos dependen de lo que haya registrado el ciclocomputador.
 
-Mueve el cursor sobre el perfil para localizar el punto correspondiente en el mapa. Puedes ajustar la altura del perfil y elegir las mediciones que deseas ver. Los temas claro y oscuro recuerdan su mapa seleccionado por separado.
+Mueve el cursor sobre el perfil para localizar el punto correspondiente en el mapa. En el ordenador puedes ajustar la altura del perfil. En móvil, abre Altura y desliza el dedo sobre el gráfico para consultar las mediciones. En ambos casos puedes elegir las curvas que deseas ver. Los temas claro y oscuro recuerdan su mapa seleccionado por separado.
 
 ## Anotaciones y puntos de interés
 
@@ -38,8 +38,20 @@ Consulta [Copias de seguridad](RESPALDOS.md) para proteger tus recuerdos y [Conf
 
 ## Importar actividades
 
-Pulsa el icono de subida en la cabecera del listado. Selecciona o arrastra uno o varios archivos FIT, GPX o TCX (hasta 32 MB por archivo). Revisa el resultado y pulsa Importar. Si todos los archivos se cargan correctamente, se abre la actividad más reciente y se cierra la ventana. Los duplicados se muestran en ámbar y los errores en rojo; si hay incidencias, la ventana permanece abierta. Los archivos idénticos se omiten, incluso si tienen otro nombre. Un mismo recorrido exportado en distintos formatos puede aparecer dos veces. Si el archivo carece de fecha, aparecerá sin fecha y no contará en estadísticas por fechas. Los GPX de itinerarios sin tiempos no tendrán velocidad ni duración. Los originales se conservan y no se envían a Endurain.
+Pulsa el icono de subida en la cabecera del listado. Selecciona o arrastra uno o varios archivos FIT, GPX o TCX (hasta 32 MiB por archivo y 100.000 mensajes FIT o puntos GPX/TCX). Revisa el resultado y pulsa Importar. Si todos los archivos se cargan correctamente, se abre la actividad más reciente y se cierra la ventana. Los duplicados se muestran en ámbar y los errores en rojo; si hay incidencias, la ventana permanece abierta. Los archivos idénticos se omiten, incluso si tienen otro nombre. Un mismo recorrido exportado en distintos formatos puede aparecer dos veces. Si el archivo carece de fecha, aparecerá sin fecha y no contará en estadísticas por fechas. Los GPX de itinerarios sin tiempos no tendrán velocidad ni duración. Los originales se conservan y no se envían a Endurain.
 
 ## Telemetría en ruta
 
 En Mapa → Capas adicionales activa Telemetría en ruta. Recorre el trazado o el perfil con el ratón; en móvil toca un punto del trazado. El panel conserva el último punto y muestra solo los datos disponibles. La pendiente se estima sobre un tramo cercano y el icono meteorológico representa la ruta completa.
+
+## Bicicletas
+
+Abre Mis bicicletas desde el menú desplegable del logotipo de Ciclorutas. Crea una ficha y elige su color pulsando el icono de bicicleta. Usa Fotografía o Cambiar fotografía y confirma los cambios con Guardar datos. Las pestañas Resumen, Ficha, Historial y Sensores permiten consultar estadísticas, editar los datos de compra, guardar presiones en bar y registrar gastos. El precio de cada entrada del historial es opcional. Si indicas kilometraje previo, introduce también la fecha de referencia inclusive para evitar duplicar kilómetros de rutas históricas.
+
+Pulsa el icono de bicicleta (o la interrogación) junto a Guardar en Detalles, elige una bicicleta y pulsa Guardar para confirmar. En el diálogo de importación puedes seleccionar una bicicleta para todo el lote, dejarlo sin asignar o usar detección automática. En Resumen puedes asignar rutas sin bicicleta o las del listado filtrado en bloque. Las asignaciones manuales prevalecen; los sensores ANT+ compatibles tienen prioridad sobre la bicicleta predeterminada en nuevas asignaciones. Si existen sensores de dos bicicletas se deja sin asignar. Los sensores reconocidos no son necesariamente todos los sensores físicos: depende del archivo FIT. No se utilizan pulsómetros ni ciclocomputadores para inferir la bicicleta.
+
+El selector de bicicleta dentro de Filtros permite ver todas las bicicletas, una concreta o las rutas sin asignar. Afecta a los totales, calendario, trazados, mapa de calor y POI de otras rutas. Las estadísticas tienen su propio selector. Los iconos de bicicleta de las tarjetas son informativos: el cuadro muestra el color elegido y una interrogación indica que no hay bicicleta asignada. Puedes elegir también blanco, gris o negro. En la vista conjunta puedes elegir Por bicicleta en el menú Trazado. Archivar una bicicleta conserva sus actividades y evita nuevas asignaciones automáticas.
+
+En el calendario, los días con actividad llevan el color de la bicicleta; cuando hay varias, se reparten sectores iguales. Los días sin bicicleta asignada se identifican con un tono beige (rayado cuando no hay otras bicicletas ese día). El historial de gastos se edita directamente en las celdas y guarda las entradas válidas al terminar la edición. Si los sensores son contradictorios, aparece un aviso y se requiere asignación manual; cambiar un sensor no modifica las asignaciones históricas.
+
+En Detalles, los iconos permiten añadir un POI, exportar GPX y enviar la ruta a la papelera (con confirmación). El aspa junto al filtro de fecha permite quitarlo sin modificar el filtro de bicicleta. Los controles del perfil permiten mostrar u ocultar los sensores; la curva de velocidad se suaviza únicamente para la representación gráfica.

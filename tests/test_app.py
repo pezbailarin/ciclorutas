@@ -58,6 +58,7 @@ class AppTests(unittest.TestCase):
         sys.modules.pop('app',None)
         self.addCleanup(sys.modules.pop,'app',None)
         self.m=importlib.import_module('app')
+        self.m.app.config.update(TESTING=True, TEST_AUTH_BYPASS=True)
         self.client=self.m.app.test_client()
         self.path=root/'fits/test.fit'; make_fit(self.path)
         self.rid=hashlib.sha256(self.path.name.encode()).hexdigest()[:24]
@@ -69,6 +70,22 @@ class AppTests(unittest.TestCase):
 
     def listing(self,trash=False):
         return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
+
+    def test_auth_csrf_and_demo_isolation(self):
+        self.m.app.config['TEST_AUTH_BYPASS']=False
+        c=self.client
+        self.assertEqual(c.get('/api/routes').status_code,401)
+        self.assertEqual(c.get('/api/gpx/'+self.rid).status_code,401)
+        c.get('/login')
+        with c.session_transaction() as session: token=session['csrf']
+        self.assertEqual(c.post('/login',data={'username':'demo','password':'demo','csrf_token':token}).status_code,302)
+        with c.session_transaction() as session: token=session['csrf']
+        self.assertEqual(c.post('/api/bikes',json={'name':'test'}).status_code,403)
+        self.assertEqual(c.get('/api/bikes').get_json()[0]['name'],'Trek Checkpoint ALR 5 · demo')
+        self.assertEqual(c.post('/api/bikes',json={'name':'test'},headers={'X-CSRF-Token':token}).status_code,200)
+        with self.m.db() as conn: self.assertEqual(conn.execute('SELECT count(*) FROM bikes').fetchone()[0],0)
+        c.post('/logout',data={'csrf_token':token})
+        self.assertEqual(c.get('/api/routes').status_code,401)
 
     def test_migration_preserves_legacy_poi(self):
         with self.m.db() as conn:
@@ -86,6 +103,21 @@ class AppTests(unittest.TestCase):
         self.assertIn(self.m.VERSION,html)
         self.assertNotIn('cdn.jsdelivr.net',html)
 
+    def test_added_date_survives_refresh_and_cache_reset(self):
+        first = self.listing()[0]['added_at']
+        self.assertIsInstance(first, float)
+        os.utime(self.path, (100, 100))
+        with self.m.db() as conn:
+            conn.execute('DELETE FROM route_summary')
+            conn.execute('DELETE FROM cache')
+        self.m.invalidate_inventory()
+        self.assertEqual(self.listing()[0]['added_at'], first)
+        make_fit(self.root/'fits/older-activity.fit', 2000)
+        self.m.invalidate_inventory()
+        rows = self.listing()
+        self.assertEqual(len(rows), 2)
+        self.assertGreater(next(r['added_at'] for r in rows if r['id'] != self.rid), first)
+
     def test_logging_events_without_route_data(self):
         self.listing()
         make_fit(self.root/'fits/PRIVATE-TRACK.fit', 2000)
@@ -99,6 +131,19 @@ class AppTests(unittest.TestCase):
             self.assertIn('event='+event, messages)
         self.assertNotIn('PRIVATE-TRACK', messages)
         self.assertNotIn(self.rid, messages)
+
+    def test_non_object_json_rejected(self):
+        for path, method in ((self.url+'/note', 'PUT'), (self.url+'/name', 'PUT'), ('/api/route-bikes', 'PUT'), ('/api/bike-sensors', 'PUT'), ('/api/tracks', 'POST'), ('/api/bikes', 'POST')):
+            for payload in ([], [1], 42, False, 'invalid', None):
+                with self.subTest(path=path, payload=payload):
+                    result=self.client.open(path, method=method, data=json.dumps(payload), content_type='application/json')
+                    self.assertEqual(result.status_code, 400)
+
+    def test_import_limit_response(self):
+        with patch.dict(self.m.app.config, {'MAX_CONTENT_LENGTH': 1024}):
+            result=self.client.post('/api/import', data={'file':(io.BytesIO(b'x'*2048),'large.gpx')})
+            self.assertEqual(result.status_code, 413)
+            self.assertIn('error', result.get_json())
 
     def test_manual_gpx_import_and_duplicate(self):
         raw=b'<gpx><trk><trkseg><trkpt lat="40" lon="0"><ele>20</ele></trkpt><trkpt lat="40.001" lon="0"><ele>25</ele></trkpt></trkseg></trk></gpx>'
@@ -275,5 +320,9 @@ class AppTests(unittest.TestCase):
             self.client.delete('/api/poi/'+row['id'])
             self.assertEqual(self.m.sync_route(self.rid,route),0)
             self.assertEqual(fetch.call_count,1)
+            self.assertEqual(self.m.sync_route('duplicate',route,True),0)
+            self.assertEqual(self.m.sync_route(self.rid,route,True),1)
+            self.assertEqual(self.m.sync_route(self.rid,route,True),0)
+            self.assertEqual(fetch.call_count,2)
 
 if __name__=='__main__': unittest.main()

@@ -4,9 +4,24 @@
     function fmtDate(route) {
       if (!route.start_time) return route.filename;
       const d = new Date(route.start_time);
-      return d.toLocaleString('es-ES', {year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+      return formatDateES(d)+', '+d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
     }
 
+    function formatDateES(value) {
+      if (!value) return '';
+      if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split('-').reverse().join('-');
+      const d = value instanceof Date ? value : new Date(value);
+      if (!Number.isFinite(d.getTime())) return '—';
+      return [String(d.getDate()).padStart(2,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getFullYear()).padStart(4,'0')].join('-');
+    }
+    function parseDateES(value) {
+      if (!value) return '';
+      const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value.trim());
+      if (!m) return null;
+      const iso = `${m[3]}-${m[2]}-${m[1]}`;
+      const d = new Date(iso+'T00:00:00Z');
+      return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10)===iso ? iso : null;
+    }
     function ridingTime(route) {
       return route.total_timer_time ?? null;
     }
@@ -49,6 +64,7 @@
 
     function sortValue(route, field) {
       if (field === 'date') return route.start_time ? Date.parse(route.start_time) : null;
+      if (field === 'added') return Number.isFinite(route.added_at) ? route.added_at : null;
       if (field === 'distance') return route.total_distance ?? null;
       if (field === 'ascent') return route.total_ascent ?? null;
       return ridingTime(route);
@@ -71,5 +87,5 @@
       };
     }
 
-    Object.assign(namespace, { fmtDate, ridingTime, formatDistanceKm, formatDistanceKmInt, formatSimple, formatSpeed, formatDuration, compactTime, routeComparator });
+    Object.assign(namespace, { fmtDate, formatDateES, parseDateES, ridingTime, formatDistanceKm, formatDistanceKmInt, formatSimple, formatSpeed, formatDuration, compactTime, routeComparator });
 })(globalThis.Ciclorutas ||= {});

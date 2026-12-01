@@ -30,7 +30,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Abre `http://IP-DEL-SERVIDOR:8097` en tu navegador. La primera instalación necesita Internet. No publiques el servicio directamente en Internet: no dispone de inicio de sesión propio.
+Abre `http://IP-DEL-SERVIDOR:8097` en tu navegador. La primera instalación necesita Internet. Desde 3.4.0 se requiere iniciar sesión. Usuario `admin`; contraseña inicial generada en `data/.admin-password` (consulta con `cat data/.admin-password`). La demo usa `demo / demo`. No publiques directamente en Internet: utiliza HTTPS mediante un proxy de confianza o Tailscale.
 
 ## Actualizar
 

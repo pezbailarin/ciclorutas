@@ -2,7 +2,10 @@
 (function (namespace) {
     "use strict";
     async function api(url, options = {}) {
-      const response = await fetch(url, options);
+      const headers = new Headers(options.headers || {});
+      if (!['GET','HEAD','OPTIONS'].includes((options.method || 'GET').toUpperCase())) headers.set('X-CSRF-Token', document.querySelector('meta[name="csrf-token"]')?.content || '');
+      const response = await fetch(url, {...options, headers});
+      if (response.status === 401) { location.assign('/login'); throw new Error('Sesión caducada'); }
       const type = response.headers.get('content-type') || '';
       const body = await response.text();
       if (!response.ok) {

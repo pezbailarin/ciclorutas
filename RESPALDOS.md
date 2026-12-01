@@ -27,3 +27,5 @@ El script de host comprueba el montaje antes de escribir, verifica SHA-256 de la
 ## Recuperar una instalación completa
 
 Conserva por separado el código del proyecto, los FIT de ambos orígenes, `.env` y la configuración privada del sincronizador. Instala el proyecto en el nuevo equipo siguiendo [README](README.md), recupera los FIT con sus nombres originales y la configuración privada, copia el respaldo comprimido a `backups/` y ejecuta `./restore.sh`. Comprueba que Docker muestra el servicio healthy y abre rutas con fotos y anotaciones. GitHub solo conserva el código; no sustituye los respaldos de datos.
+
+Las fichas de bicicletas, fotografías de sus fichas, historial de gastos, asignaciones y asociaciones de sensores se guardan en SQLite y se incluyen en el respaldo.

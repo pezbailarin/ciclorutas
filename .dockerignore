@@ -1,6 +1,7 @@
 *
 !Dockerfile
 !app.py
+!bikes.py
 !fit_data.py
 !activity_xml.py
 !gunicorn_conf.py
@@ -14,3 +15,11 @@
 # Copias locales: nunca se incluyen en la imagen.
 backups/
 data-backup-*/
+
+!limits.py
+!photo_service.py
+!security.py
+!requirements.txt
+
+!demo_assets/
+!demo_assets/**

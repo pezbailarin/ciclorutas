@@ -11,10 +11,10 @@
       return node;
     };
 
-    function askConfirm(message, danger=false){
+    function askConfirm(message, danger=false, acceptLabel=null){
       const dialog=$('confirmDialog');if(dialog.open)return Promise.resolve(false);
       $('confirmMessage').textContent=message;$('confirmAccept').className=danger?'danger':'primary';
-      $('confirmAccept').textContent=danger?'Eliminar':'Confirmar';dialog.returnValue='cancel';
+      $('confirmAccept').textContent=acceptLabel||(danger?'Eliminar':'Confirmar');dialog.returnValue='cancel';
       return new Promise(resolve=>{dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true});dialog.showModal();});
     }
     Object.assign(namespace, { uiPaths, uiIcon, $, el, askConfirm });

@@ -50,3 +50,7 @@ docker compose logs -f ciclorutas
 ```
 
 Docker conserva hasta tres archivos de registro de aproximadamente 5 MB cada uno. Los sucesos de aplicación incluyen arranque, detección de rutas, errores de lectura, importación de fotos y cambios de papelera. Los mensajes ordinarios no contienen nombres de actividades, coordenadas ni claves. Los registros de errores internos de las dependencias pueden contener detalles adicionales; revísalos antes de compartirlos. Las copias tienen su propio registro si se redirige la salida del cron. Un estado unhealthy no provoca por sí solo un reinicio automático.
+
+## Acceso desde 3.4.0
+
+El usuario administrador es `admin`. Si no se configura `CICLORUTAS_ADMIN_PASSWORD_HASH`, se genera una contraseña aleatoria persistente en `data/.admin-password` (permisos 0600). La clave de sesión se conserva en `data/.session-key`. No compartas ninguno de estos archivos. Para definir una contraseña propia, genera un hash Werkzeug con `docker compose run --rm --no-deps --entrypoint python ciclorutas -c 'from getpass import getpass; from werkzeug.security import generate_password_hash; print(generate_password_hash(getpass()))'` y guárdalo entre comillas simples en `.env` como `CICLORUTAS_ADMIN_PASSWORD_HASH`. Recrea el contenedor. Activa `CICLORUTAS_SECURE_COOKIE=1` solo cuando accedas exclusivamente por HTTPS. La demo `demo / demo` tiene datos temporales independientes por sesión; no usa Immich ni los FIT privados. Sus rutas son ilustrativas y no aptas para navegación.

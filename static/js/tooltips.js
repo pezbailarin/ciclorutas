@@ -73,10 +73,19 @@
         hideButtonTooltip();
         if(!button)return;
         tooltipButton=button;
+        document.dispatchEvent(new Event('ciclorutas:tooltip-priority'));
         tooltipTimer=setTimeout(()=>showButtonTooltip(button),400);
       }
-      document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse')scheduleButtonTooltip(tooltipTarget(e.target));});
-      document.addEventListener('pointerout',e=>{if(e.pointerType==='mouse'&&tooltipTarget(e.target)!==tooltipTarget(e.relatedTarget))hideButtonTooltip();});
+      // Hybrid devices may report a coarse primary pointer despite an attached mouse.
+      const hoverPointer=e=>e.pointerType!=='touch'&&e.buttons===0;
+      const trackHover=e=>{if(hoverPointer(e))scheduleButtonTooltip(tooltipTarget(e.target));};
+      document.addEventListener('pointerover',trackHover,true);
+      document.addEventListener('pointermove',trackHover,true);
+      document.addEventListener('pointerout',e=>{if(hoverPointer(e)&&tooltipTarget(e.target)!==tooltipTarget(e.relatedTarget))hideButtonTooltip();},true);
+      // Some desktop projection modes deliver compatibility mouse events only.
+      const mouseHover=e=>!e.sourceCapabilities?.firesTouchEvents&&e.buttons===0;
+      document.addEventListener('mousemove',e=>{if(mouseHover(e))scheduleButtonTooltip(tooltipTarget(e.target));},true);
+      document.addEventListener('mouseout',e=>{if(mouseHover(e)&&tooltipTarget(e.target)!==tooltipTarget(e.relatedTarget))hideButtonTooltip();},true);
       document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))scheduleButtonTooltip(tooltipTarget(e.target));});
       document.addEventListener('focusout',hideButtonTooltip);
       document.addEventListener('pointerdown',hideButtonTooltip,true);
@@ -85,6 +94,7 @@
       window.addEventListener('resize',hideButtonTooltip);
       window.addEventListener('blur',hideButtonTooltip);
       namespace.hideButtonTooltip = hideButtonTooltip;
+      namespace.hasButtonTooltip = () => tooltipButton !== null;
     }
     Object.assign(namespace, { installTooltips });
 })(globalThis.Ciclorutas ||= {});
