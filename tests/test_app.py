@@ -71,11 +71,28 @@ class AppTests(unittest.TestCase):
     def listing(self,trash=False):
         return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
 
+    def test_comparison_api_visibility_and_profiles(self):
+        c=self.client
+        profile=c.get('/api/comparisons/'+self.rid+'/profile')
+        self.assertEqual(profile.status_code,200)
+        data=profile.get_json()
+        self.assertEqual(len(data['rows']),3)
+        self.assertEqual(data['rows'][0]['values']['heart_rate'],120)
+        self.assertEqual(data['summary']['total_distance'],1000)
+        self.assertEqual(data['origins']['total_distance'],'registrado (sesión FIT)')
+        self.assertEqual(c.get('/api/comparisons/'+self.rid+'/similar?limit=20').get_json()['matches'],[])
+        self.assertEqual(c.get('/api/comparisons/'+self.rid+'/similar?limit=51').status_code,400)
+        self.assertEqual(c.get('/api/comparisons/missing/profile').status_code,404)
+        self.assertEqual(c.get('/api/comparisons/missing/similar').status_code,404)
+        self.assertEqual(c.delete(self.url).status_code,200)
+        self.assertEqual(c.get('/api/comparisons/'+self.rid+'/profile').status_code,404)
+
     def test_auth_csrf_and_demo_isolation(self):
         self.m.app.config['TEST_AUTH_BYPASS']=False
         c=self.client
         self.assertEqual(c.get('/api/routes').status_code,401)
         self.assertEqual(c.get('/api/gpx/'+self.rid).status_code,401)
+        self.assertEqual(c.get('/api/comparisons/'+self.rid+'/profile').status_code,401)
         c.get('/login')
         with c.session_transaction() as session: token=session['csrf']
         self.assertEqual(c.post('/login',data={'username':'demo','password':'demo','csrf_token':token}).status_code,302)
@@ -84,6 +101,8 @@ class AppTests(unittest.TestCase):
         self.assertEqual(c.get('/api/bikes').get_json()[0]['name'],'Trek Checkpoint ALR 5 · demo')
         routes=c.get('/api/routes').get_json()
         self.assertEqual(len(routes),3)
+        self.assertEqual(c.get('/api/comparisons/'+self.rid+'/profile').status_code,404)
+        self.assertEqual(c.get('/api/comparisons/'+routes[0]['id']+'/profile').status_code,200)
         self.assertTrue(all(not r.get('error') for r in routes))
         self.assertTrue(any(r['filename']=='garmin-edge1050.fit' for r in routes))
         self.assertEqual(c.post('/api/bikes',json={'name':'test'},headers={'X-CSRF-Token':token}).status_code,200)
@@ -136,7 +155,10 @@ class AppTests(unittest.TestCase):
 
     def test_health_and_index(self):
         self.assertEqual(self.client.get('/api/health').get_json(),{'status':'ok','version':self.m.VERSION})
-        html=self.client.get('/').get_data(as_text=True)
+        response=self.client.get('/')
+        self.assertEqual(response.headers['Referrer-Policy'],'strict-origin-when-cross-origin')
+        self.assertEqual(self.client.get('/api/health').headers['Referrer-Policy'],'no-referrer')
+        html=response.get_data(as_text=True)
         self.assertIn(self.m.VERSION,html)
         self.assertNotIn('cdn.jsdelivr.net',html)
 

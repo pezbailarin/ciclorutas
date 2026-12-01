@@ -1,3 +1,36 @@
+# 3.6.0.5
+
+- Comparador de escritorio: mapa y gráfica comparten la altura disponible; resumen con desplazamiento independiente. En ventanas bajas se conserva el desplazamiento vertical. Móvil sin cambios.
+
+# 3.6.0.4
+
+- Columna de selección más compacta; mapa más alto y gráfica inmediatamente debajo, sin depender de la altura del resumen.
+- Resumen con cabecera fija y nombre de bicicleta en una sola línea, sin icono ni punto.
+- Mantiene las pestañas móviles.
+
+# 3.6.0.3
+
+- Ajustes iniciales de presentación de la comparación.
+
+# 3.6.0.2
+
+- Comparte el catálogo de mapas ráster entre ambas vistas y usa el mapa principal activo cuando está disponible; para mapas vectoriales utiliza IGN Callejero gris.
+- Permite enviar únicamente el origen a servidores externos HTTPS desde la vista principal, conforme a la política de mosaicos OSM. Mantiene no-referrer para las demás respuestas.
+- Evita solicitar mosaicos de una vista inicial arbitraria antes de cargar el recorrido.
+
+# 3.6.0.1
+
+- Corrige el identificador del diálogo de comparación.
+- El acceso desde el menú utiliza la actividad abierta como referencia.
+
+# 3.6.0
+
+- Vista de comparación independiente a pantalla completa, desde el menú o la ficha de actividad, con selección de hasta tres actividades, referencia intercambiable y filtros por bicicleta.
+- Detección aproximada de recorridos iguales, similares, parciales y compartidos, con porcentajes bidireccionales y sentido inverso separado. Búsqueda paginada y caché geométrica SQLite invalidada por la identidad de actividad y por fusiones/separaciones.
+- Tabla de estadísticas completas y diferencias respecto a la referencia, mapa con trazados superpuestos y gráficas por distancia GPS, tiempo transcurrido o tiempo de temporizador FIT cuando existen eventos.
+- Etiquetas de procedencia, datos ausentes y discontinuidades; pausas no interpoladas. Sin cambios en los archivos originales, algoritmo de duplicados ni contenido demo.
+- La coincidencia espacial no equivale todavía a una alineación ordenada precisa de cada pasada; los tramos seleccionables y la diferencia temporal acumulada quedan para 3.6.1. Las medias históricas y evolución quedan para 3.6.2.
+
 # 3.5.1
 
 - Segundo detector por trazado ordenado para actividades con relojes desfasados por pausas; coincidencias temporales y espaciales siguen requiriendo confirmación.

@@ -11,3 +11,5 @@ El código de producción conserva sus directorios y comportamiento por defecto.
 Una ejecución con errores devuelve un código distinto de cero. No publicar una versión hasta revisar los errores. No ejecutar restauraciones reales como parte de una prueba.
 
 Las pruebas de Python incluyen registro de eventos sin datos de rutas, reutilización e invalidación de la lectura FIT y arranque explícito e idempotente de las tareas auxiliares (46 pruebas de Python en total, incluidas las nuevas pruebas de robustez). Si tienes Node.js instalado, `node tests/test_frontend.cjs` comprueba las utilidades de formato, perfil y API pública de los módulos sin navegador. Esta prueba no forma parte del contenedor Python y no simula Leaflet ni el DOM.
+
+En 3.6.0 `test_comparisons.py` añade casos sintéticos de coincidencia geográfica, recorrido inverso, ausencia de datos y temporizador. `test_app.py` incluye las nuevas API y el aislamiento de la demo. Las pruebas JS incorporan el cursor de comparación.

@@ -3,23 +3,8 @@
     const map = L.map('map');
     globalThis.Ciclorutas.installMapWheel(map);
     const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-    const baseMaps = {
-      'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:osm}),
-      'Topográfico': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxNativeZoom:17,maxZoom:19,attribution:osm+' · <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'}),
-      'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri — Sources: Esri, Maxar, Earthstar Geographics and the GIS User Community'}),
-      'CyclOSM': L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{maxZoom:19,attribution:osm+' · <a href="https://www.cyclosm.org/">CyclOSM</a> · OpenStreetMap France (CC BY-SA 2.0)'})
-    };
-    const ignAttr='© <a href="https://www.ign.es/">IGN</a> · <a href="https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign">CC BY 4.0</a>';
-    const pnoaAttr='© PNOA · IGN / CNIG';
-    const pnoaURL='https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg';
-    const pnoa=()=>L.tileLayer(pnoaURL,{maxNativeZoom:19,maxZoom:19,attribution:pnoaAttr});
-    baseMaps['IGN Topográfico']=L.tileLayer('https://www.ign.es/wmts/mapa-raster?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=MTN&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',{maxNativeZoom:17,maxZoom:19,attribution:ignAttr});
-    baseMaps['IGN Callejero gris']=L.tileLayer('https://tms-ign-base.idee.es/1.0.0/IGNBaseGris/{z}/{x}/{-y}.jpeg',{maxNativeZoom:19,maxZoom:19,attribution:ignAttr});
-    baseMaps['PNOA España']=pnoa();
-    baseMaps['IGN Híbrido']=L.layerGroup([pnoa(),L.tileLayer('https://tms-ign-base.idee.es/1.0.0/IGNBaseOrto/{z}/{x}/{-y}.png',{maxNativeZoom:19,maxZoom:19,attribution:ignAttr,zIndex:2})]);
     const mapConfig=JSON.parse(document.getElementById('ciclorutas-config').textContent);
-    const cartoKey=mapConfig.cartoKey;
-    if(cartoKey)for(const [name,style] of [['CARTO Voyager','voyager'],['CARTO Positron','light_all'],['CARTO Dark Matter','dark_all']])baseMaps[name]=L.tileLayer('https://basemaps.cartocdn.com/rastertiles/'+style+'/{z}/{x}/{y}.png?key='+encodeURIComponent(cartoKey),{maxZoom:19,attribution:osm+' · © <a href="https://carto.com/attributions">CARTO</a>'});
+    const baseMaps=globalThis.Ciclorutas.createRasterMaps(L,mapConfig);
     const mapGroups=[['Cartografía general',['OpenStreetMap','IGN Callejero gris','CARTO Voyager','CARTO Positron','CARTO Dark Matter','Immich Light','Immich Dark']],['Ciclismo y terreno',['CyclOSM','Topográfico','IGN Topográfico']],['Fotografía aérea',['Satélite','PNOA España','IGN Híbrido']]];
     const trailsPane=map.createPane('trailsPane');trailsPane.style.zIndex='350';trailsPane.style.pointerEvents='none';
     const trailLayers={cycling:L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',{pane:'trailsPane',maxNativeZoom:18,maxZoom:19,attribution:osm+' · © <a href="https://cycling.waymarkedtrails.org/">Waymarked Trails</a> (CC BY-SA)'}),mtb:L.tileLayer('https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png',{pane:'trailsPane',maxNativeZoom:18,maxZoom:19,attribution:osm+' · © <a href="https://mtb.waymarkedtrails.org/">Waymarked Trails</a> (CC BY-SA)'})};
@@ -35,6 +20,7 @@
     const effectiveTheme=()=>document.documentElement.dataset.theme==='dark'?'dark':'light';
         const desiredBase=theme=>{const n=readMapPref('ciclorutas.basemap.'+theme);const preferred=theme==='dark'?'Immich Dark':'Immich Light';return hasBase(n)?n:isVector(preferred)?preferred:fallbackFor(preferred);};
     let baseName=desiredBase(effectiveTheme());
+    globalThis.Ciclorutas.currentBaseMap=()=>baseName;
     if(isVector(baseName))baseName=fallbackFor(baseName);
     baseMaps[baseName].addTo(map);
     let currentBase=baseMaps[baseName],baseSelect=null,baseRequest=0,pendingVector=null,lastMapTheme=null;
@@ -126,6 +112,7 @@
     let list = [];
     let points = [];
     let selected = '';
+    globalThis.Ciclorutas.currentComparisonActivity = () => !all && !trash ? selected : null;
     let all = false;
     try{const saved=JSON.parse(localStorage.getItem('ciclorutas.selection')||'{}');selected=saved.id||'';all=!!saved.all;heatMode=all&&!!saved.heat;}catch(_){}
     let trash = false;
@@ -651,6 +638,7 @@
       routeDate.hidden=!routeDate.textContent;
       nameRow.append(nameInput, nameActions);
       card.append(nameRow);
+      const compareButton=el("button","Comparar actividad"); compareButton.type="button"; compareButton.onclick=()=>globalThis.Ciclorutas.Comparisons.open(route.id); card.append(compareButton);
 
       const metrics = el('div', '', 'metrics');
 

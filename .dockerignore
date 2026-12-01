@@ -25,3 +25,5 @@ data-backup-*/
 !demo_assets/**
 
 !duplicates.py
+
+!comparisons.py

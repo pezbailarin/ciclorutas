@@ -55,3 +55,12 @@ El selector de bicicleta dentro de Filtros permite ver todas las bicicletas, una
 En el calendario, los días con actividad llevan el color de la bicicleta; cuando hay varias, se reparten sectores iguales. Los días sin bicicleta asignada se identifican con un tono beige (rayado cuando no hay otras bicicletas ese día). El historial de gastos se edita directamente en las celdas y guarda las entradas válidas al terminar la edición. Si los sensores son contradictorios, aparece un aviso y se requiere asignación manual; cambiar un sensor no modifica las asignaciones históricas.
 
 En Detalles, los iconos permiten añadir un POI, exportar GPX y enviar la ruta a la papelera (con confirmación). El aspa junto al filtro de fecha permite quitarlo sin modificar el filtro de bicicleta. Los controles del perfil permiten mostrar u ocultar los sensores; la curva de velocidad se suaviza únicamente para la representación gráfica.
+
+
+## Comparar actividades (3.6.0)
+
+Abre **Comparar actividades** en el menú, o pulsa **Comparar actividad** en una ficha. Selecciona hasta tres salidas. La primera será la referencia; puedes cambiarla desde las etiquetas superiores. La búsqueda se inicia automáticamente y muestra coincidencias aproximadas, con filtros para mismo sentido, inverso y bicicletas. Puedes volver a Todas las actividades y elegir cualquier salida, aunque no coincida. Los porcentajes corresponden a la cobertura de la referencia y de la candidata, respectivamente. Los recorridos de ida y vuelta pueden tener sentido ambiguo.
+
+En escritorio se muestran mapa, gráfica y tabla; en móvil hay pestañas. Desmarca una etiqueta superior para ocultar el trazado y la curva, sin quitar la actividad de la tabla. Cambia la magnitud y el eje horizontal. El cursor sincroniza posiciones por distancia propia o tiempo propio, no por punto geográfico equivalente. El tiempo activo por punto requiere eventos de temporizador FIT; sin ellos no se inventa. Las gráficas no rellenan los huecos de sensores ni las pausas. Los datos globales se muestran según el resumen disponible, con su procedencia.
+
+La primera búsqueda analiza las actividades en lotes y puede ser más lenta que las siguientes. No se guardan las comparaciones. La detección usa proximidad GPS y rumbo local, no garantiza el orden de cada pasada ni distingue siempre caminos paralelos; la alineación avanzada se reserva para 3.6.1. La media histórica se incorporará en 3.6.2.

@@ -47,3 +47,24 @@ assert.deepEqual([...addedRoutes].sort(c.routeComparator('added:asc')).map(r=>r.
   handlers.mousewheel({...event,type:'mousewheel',wheelDelta:-120});assert.equal(zoom,12);
   console.log('Pruebas de rueda externa: OK');
 }
+
+require('../static/js/comparisons.js');
+const closest=c.Comparisons.closest;
+const sample=[{d:0,values:{speed:0}},{d:10,values:{speed:null}},{d:20,values:{speed:5},paused:true},{d:30,values:{speed:12}}];
+assert.equal(closest(sample,'d',0,'speed').values.speed,0);
+assert.equal(closest(sample,'d',10,'speed'),null);
+assert.equal(closest(sample,'d',20,'speed'),null);
+assert.equal(closest(sample,'d',30,'speed').values.speed,12);
+console.log('Pruebas de comparación JavaScript: OK');
+
+// Independent layer instances for the main and comparison maps.
+const fakeLeaflet={tileLayer:(url,options)=>({url,options}),layerGroup:layers=>({layers})};
+const rasterA=c.createRasterMaps(fakeLeaflet,{cartoKey:'test'});
+const rasterB=c.createRasterMaps(fakeLeaflet,{cartoKey:'test'});
+assert.deepEqual(Object.keys(rasterA),Object.keys(rasterB));
+assert.notEqual(rasterA.OpenStreetMap,rasterB.OpenStreetMap);
+assert.ok(rasterA.OpenStreetMap.options.attribution.includes('copyright'));
+assert.ok(rasterA['IGN Híbrido']);
+assert.ok(rasterA['CARTO Voyager']);
+assert.equal(c.createRasterMaps(fakeLeaflet)['CARTO Voyager'],undefined);
+console.log('Pruebas de catálogo cartográfico compartido: OK');

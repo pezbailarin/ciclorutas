@@ -24,11 +24,12 @@ import xml.etree.ElementTree as ET
 from fit_data import read_fit_messages
 import bikes
 import duplicates
+import comparisons
 from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.5.1'
+VERSION = '3.6.0.5'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -219,6 +220,7 @@ with db() as conn:
     conn.execute('CREATE TABLE IF NOT EXISTS activity_sources (member TEXT PRIMARY KEY, canonical TEXT NOT NULL, snapshot TEXT NOT NULL, sequence INTEGER NOT NULL)')
     conn.execute('CREATE INDEX IF NOT EXISTS activity_sources_canonical ON activity_sources(canonical,sequence)')
     conn.execute('CREATE TABLE IF NOT EXISTS duplicate_seen (id TEXT PRIMARY KEY, stamp TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS comparison_geometry (id TEXT PRIMARY KEY,stamp TEXT NOT NULL,payload TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS duplicate_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
 
 
@@ -636,7 +638,7 @@ def duplicate_reject():
 
 
 def clear_activity_caches(conn,rid):
-    for table in ('route_summary','route_overview','route_weather','activity_fingerprints'):
+    for table in ('route_summary','route_overview','route_weather','activity_fingerprints','comparison_geometry'):
         conn.execute(f'DELETE FROM {table} WHERE id=?',(rid,))
     conn.execute('DELETE FROM cache WHERE id IN (?,?)',(rid,'elevation:'+rid))
     conn.execute('DELETE FROM immich_scans WHERE route=?',(rid,))
@@ -949,6 +951,62 @@ def route_detail(route_id):
     return jsonify(route)
 
 
+def comparison_geometry(rid,path):
+    stamp='comparison2:'+activity_stamp(rid,path)
+    with db() as conn:
+        row=conn.execute('SELECT payload FROM comparison_geometry WHERE id=? AND stamp=?',(rid,stamp)).fetchone()
+    if row: return json.loads(row[0])
+    result=comparisons.samples(comparisons.geometry(activity_messages(rid,path)[0]))
+    with db() as conn:
+        conn.execute('INSERT OR REPLACE INTO comparison_geometry VALUES (?,?,?)',(rid,stamp,json.dumps(result,separators=(',',':'))))
+    return result
+
+
+@app.get('/api/comparisons/<rid>/similar')
+def comparison_similar(rid):
+    files=all_route_files()
+    if rid not in files: abort(404)
+    reference=comparison_geometry(rid,files[rid]); matches=[]; skipped=0
+    # Optional bounded pages for interactive requests on large archives.
+    candidates=sorted(other for other in files if other!=rid)
+    after=request.args.get('after',''); limit=request.args.get('limit',type=int)
+    if limit is not None and not 1<=limit<=50: return jsonify(error='Límite fuera de rango'),400
+    candidates=[other for other in candidates if other>after]
+    batch=candidates[:limit] if limit is not None else candidates
+    for other in batch:
+        path=files[other]
+        try:
+            match=comparisons.similarity(reference,comparison_geometry(other,path))
+            if match: matches.append(dict(id=other,**match))
+        except Exception as exc:
+            skipped+=1; log_fit_error(other,exc)
+    matches.sort(key=lambda m:(min(m['coverage_a'],m['coverage_b']),m['common_m']),reverse=True)
+    return jsonify(matches=matches,skipped=skipped,processed=len(batch),next_after=batch[-1] if len(batch)<len(candidates) else None)
+
+
+@app.get('/api/comparisons/<rid>/profile')
+def comparison_profile(rid):
+    path=all_route_files().get(rid)
+    if path is None: abort(404)
+    messages,provenance=activity_messages(rid,path)
+    primary=next((p for i,p in group_paths(rid,path) if i==provenance.get('primary')),path)
+    rows=comparisons.profile(messages,primary.suffix.lower(),provenance)
+    summary=compact_summary(rid,path)
+    origins={}
+    native=next((r for k,r in reversed(messages) if k=='session'),{})
+    xml_recorded=native.get('recorded_fields',[])
+    for key in ('total_distance','total_timer_time','total_elapsed_time','total_moving_time','avg_speed','enhanced_avg_speed','max_speed','enhanced_max_speed','avg_heart_rate','avg_cadence','total_ascent','total_descent','avg_power','total_calories'):
+        if summary.get(key) is None: continue
+        origin='registrado (sesión FIT)' if primary.suffix.lower()=='.fit' else 'registrado (resumen TCX)' if key in xml_recorded else 'calculado (XML)'
+        channel={'avg_heart_rate':'heart_rate','avg_cadence':'cadence','avg_power':'power','avg_speed':'speed','enhanced_avg_speed':'speed','max_speed':'speed','enhanced_max_speed':'speed','total_ascent':'altitude','total_descent':'altitude'}.get(key)
+        if channel in provenance and provenance[channel]!=provenance.get('primary'): origin='fuente fusionada / mixta'
+        origins[key]=origin
+    elapsed,timer=summary.get('total_elapsed_time'),summary.get('total_timer_time')
+    if comparisons.finite(elapsed) and comparisons.finite(timer) and elapsed>=timer>=0:
+        summary['pause_time']=elapsed-timer; origins['pause_time']='calculado (total − activo)'
+    return jsonify(rows=rows,summary=summary,origins=origins)
+
+
 @app.get('/api/routes/<route_id>/elevation')
 def elevation(route_id):
     path = all_route_files().get(route_id)
@@ -1072,7 +1130,7 @@ def purge_route(route_id):
         for table in ('route_names', 'route_notes', 'personalized_routes', 'route_bikes', 'route_added'):
             conn.execute(f'DELETE FROM {table} WHERE id=?', (route_id,))
         conn.execute('DELETE FROM cache WHERE id IN (?,?)', (route_id, 'elevation:'+route_id))
-        for table in ('route_summary','route_overview','route_weather'):
+        for table in ('route_summary','route_overview','route_weather','comparison_geometry'):
             conn.execute(f'DELETE FROM {table} WHERE id=?',(route_id,))
         conn.execute('DELETE FROM immich_scans WHERE route=?', (route_id,))
         conn.execute('DELETE FROM immich_imports WHERE route=?', (route_id,))

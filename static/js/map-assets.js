@@ -70,5 +70,26 @@
         container.addEventListener('wheel', wheel, {capture:true, passive:false});
         container.addEventListener('mousewheel', wheel, {capture:true, passive:false});
     }
-    Object.assign(namespace, { loadVectorAssets, installMapWheel });
+
+    function createRasterMaps(L,mapConfig={}) {
+    const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    const baseMaps = {
+      'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:osm}),
+      'Topográfico': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxNativeZoom:17,maxZoom:19,attribution:osm+' · <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'}),
+      'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri — Sources: Esri, Maxar, Earthstar Geographics and the GIS User Community'}),
+      'CyclOSM': L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{maxZoom:19,attribution:osm+' · <a href="https://www.cyclosm.org/">CyclOSM</a> · OpenStreetMap France (CC BY-SA 2.0)'})
+    };
+    const ignAttr='© <a href="https://www.ign.es/">IGN</a> · <a href="https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign">CC BY 4.0</a>';
+    const pnoaAttr='© PNOA · IGN / CNIG';
+    const pnoaURL='https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg';
+    const pnoa=()=>L.tileLayer(pnoaURL,{maxNativeZoom:19,maxZoom:19,attribution:pnoaAttr});
+    baseMaps['IGN Topográfico']=L.tileLayer('https://www.ign.es/wmts/mapa-raster?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=MTN&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',{maxNativeZoom:17,maxZoom:19,attribution:ignAttr});
+    baseMaps['IGN Callejero gris']=L.tileLayer('https://tms-ign-base.idee.es/1.0.0/IGNBaseGris/{z}/{x}/{-y}.jpeg',{maxNativeZoom:19,maxZoom:19,attribution:ignAttr});
+    baseMaps['PNOA España']=pnoa();
+    baseMaps['IGN Híbrido']=L.layerGroup([pnoa(),L.tileLayer('https://tms-ign-base.idee.es/1.0.0/IGNBaseOrto/{z}/{x}/{-y}.png',{maxNativeZoom:19,maxZoom:19,attribution:ignAttr,zIndex:2})]);
+    const cartoKey=mapConfig.cartoKey;
+    if(cartoKey)for(const [name,style] of [['CARTO Voyager','voyager'],['CARTO Positron','light_all'],['CARTO Dark Matter','dark_all']])baseMaps[name]=L.tileLayer('https://basemaps.cartocdn.com/rastertiles/'+style+'/{z}/{x}/{y}.png?key='+encodeURIComponent(cartoKey),{maxZoom:19,attribution:osm+' · © <a href="https://carto.com/attributions">CARTO</a>'});
+    return baseMaps;
+    }
+    Object.assign(namespace, { loadVectorAssets, installMapWheel, createRasterMaps });
 })(globalThis.Ciclorutas ||= {});

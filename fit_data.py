@@ -36,7 +36,7 @@ def read_fit_messages(path):
                 if index >= MAX_ACTIVITY_MESSAGES: raise ValueError('Demasiados mensajes FIT')
                 if not isinstance(message, FitDataMessage):
                     continue
-                fields = _RECORD if message.name == 'record' else _SESSION if message.name == 'session' else None
+                fields = _RECORD if message.name == 'record' else _SESSION if message.name == 'session' else frozenset(('timestamp','event','event_type')) if message.name == 'event' else None
                 if message.name == 'device_info':
                     values = {}
                     for f in message.fields:

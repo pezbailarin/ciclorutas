@@ -11,12 +11,13 @@
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
   <script src="/static/vendor/leaflet/leaflet.js"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/comparisons.css', v=version) }}">
 </head>
 <body>
   <header>
     <div class="brand-menu">
       <button id="brandToggle" type="button" aria-expanded="false" aria-controls="brandOptions" title="Menú de Ciclorutas"><img src="/static/favicon.svg" width="30" height="30" alt=""><strong>Ciclorutas</strong><svg class="brand-chevron ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div id="brandOptions" hidden><button id="bikesToggle" type="button" title="Mis bicicletas" aria-label="Mis bicicletas"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="m5 17 5-10 5 10H5m5-10h5l4 10M8 5h4m3 2-1-3h3"/></svg>Mis bicicletas</button><button id="duplicatesToggle" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/></svg>Duplicados <span id="duplicateBadge" hidden></span></button>{% if demo_mode %}<span>Modo demo · cambios temporales</span>{% endif %}<form id="logoutForm" action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Cerrar sesión</button></form></div>
+      <div id="brandOptions" hidden><button id="bikesToggle" type="button" title="Mis bicicletas" aria-label="Mis bicicletas"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><path d="m5 17 5-10 5 10H5m5-10h5l4 10M8 5h4m3 2-1-3h3"/></svg>Mis bicicletas</button><button id="duplicatesToggle" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/></svg>Duplicados <span id="duplicateBadge" hidden></span></button><button id="compareToggle" type="button">Comparar actividades</button>{% if demo_mode %}<span>Modo demo · cambios temporales</span>{% endif %}<form id="logoutForm" action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Cerrar sesión</button></form></div>
     </div>
     <span class="brand-version" title="Versión de Ciclorutas">v{{ version }}</span>
     <span class="brand-tagline">Mi archivo de rutas en bici</span>
@@ -175,6 +176,26 @@
     </form>
   </dialog>
 
+  <dialog id="compareDialog" aria-labelledby="compareTitle">
+    <div class="cmp-head"><h2 id="compareTitle">Comparar actividades</h2><div id="cmpSelected"></div><button id="cmpClose" type="button">Cerrar ×</button></div>
+    <div class="cmp-layout">
+      <section class="cmp-picker"><h3>Actividades <span id="cmpCount"></span></h3>
+        <label>Buscar<input id="cmpSearch" type="search" placeholder="Nombre o fecha"></label>
+        <label>Bicicleta<select id="cmpBike"></select></label>
+        <label>Recorridos<select id="cmpFilter"><option value="all">Todas las actividades</option><option value="forward">Similares · mismo sentido</option><option value="reverse">Similares · sentido inverso</option></select></label>
+        <button id="cmpFind" type="button">Buscar similares a la referencia</button>
+        <p id="cmpStatus" role="status" aria-live="polite"></p><div id="cmpList"></div>
+      </section>
+      <section class="cmp-content">
+        <nav class="cmp-tabs" aria-label="Vista de comparación"><button data-cmp-tab="summary">Resumen</button><button data-cmp-tab="map">Mapa</button><button data-cmp-tab="chart">Gráficas</button></nav>
+        <div class="cmp-results" data-view="summary">
+          <div class="cmp-main"><section class="cmp-map-panel"><div id="cmpMap"></div></section>
+          <section class="cmp-chart-panel"><div class="cmp-controls"><label>Magnitud<select id="cmpMetric"><option value="speed">Velocidad</option><option value="heart_rate">Frecuencia cardíaca</option><option value="cadence">Cadencia</option><option value="altitude">Altitud</option><option value="power">Potencia</option><option value="temperature">Temperatura</option></select></label><label>Eje horizontal<select id="cmpAxis"><option value="d">Distancia GPS</option><option value="t">Tiempo desde primer registro</option><option value="active">Tiempo activo (eventos FIT)</option></select></label></div><canvas id="cmpChart" aria-label="Gráfica comparativa"></canvas><input id="cmpCursor" type="range" min="0" max="1000" value="0" aria-label="Posición en gráfica"><div id="cmpValues" aria-live="polite"></div><p class="cmp-note">Las curvas se comparan por distancia o tiempo propios; no representan todavía posiciones geográficas equivalentes. Los huecos indican pausas o datos ausentes.</p></section>
+          </div><section class="cmp-summary-panel"><h3>Resumen</h3><label><input id="cmpDiff" type="checkbox" checked> Diferencias respecto a la referencia</label><div id="cmpSummary"></div></section>
+        </div>
+      </section>
+    </div>
+  </dialog>
   <script id="ciclorutas-config" type="application/json">{{ {"cartoKey": carto_key, "immichDarkStyle": immich_dark_style, "immichLightStyle": immich_light_style}|tojson }}</script>
   <script src="{{ url_for('static', filename='js/ui.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/map-assets.js', v=version) }}"></script>
@@ -185,6 +206,7 @@
   <script src="{{ url_for('static', filename='js/tooltips.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/bikes.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/duplicates.js', v=version) }}"></script>
+  <script src="{{ url_for('static', filename='js/comparisons.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/app.js', v=version) }}"></script>
 </body>
 </html>
