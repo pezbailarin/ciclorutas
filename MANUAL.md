@@ -79,3 +79,9 @@ La primera búsqueda analiza las actividades en lotes y puede ser más lenta que
 
 ## Configuración e integración OnelapFit (3.6.3)
 Abre el menú de Ciclorutas → Configuración. Introduce tu cuenta y contraseña de OnelapFit internacional y comprueba la conexión. Guarda para vincular. Puedes activar la sincronización automática, ajustar la frecuencia o pulsar Sincronizar ahora y Revisar historial completo. Para modificar solo la frecuencia, deja vacíos los campos de credenciales. Desvincular conserva todos los FIT. Si restauras una copia, vuelve a vincular la cuenta.
+
+### Objetivos personales (3.7.4)
+
+En Estadísticas > Resumen, pulsa Configurar objetivos. Puedes fijar distancia (km), tiempo activo (horas decimales), número de salidas y desnivel positivo (m) para cada semana, mes y año. Deja en blanco los que no quieras usar. Se repiten en cada periodo natural; la semana comienza el lunes. Se guardan con los ajustes de la cuenta y se incluyen en el respaldo de SQLite. En demo solo duran la sesión.
+
+Los objetivos son globales e independientes de los filtros del Resumen. Se utilizan los resúmenes de las actividades visibles, sin papelera ni fuentes secundarias fusionadas. La marca vertical representa el ritmo esperado según los días naturales transcurridos, incluyendo hoy. La previsión extrapola linealmente ese ritmo. Si faltan datos de alguna salida, el progreso conocido es un mínimo y no se extrapola; si ya se supera el objetivo, se muestra cumplido.

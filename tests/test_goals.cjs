@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict');
+require('../static/js/statistics.js');require('../static/js/goals.js');
+const {calculate}=globalThis.Ciclorutas.Goals;
+const now=new Date(2026,11,2,12),rows=[{id:'a',start_time:'2026-11-30T12:00:00',total_distance:30000,total_timer_time:3600,total_ascent:200},{id:'b',start_time:'2026-12-01T12:00:00',total_distance:20000,total_timer_time:7200,total_ascent:0},{id:'a',start_time:'2026-11-30T12:00:00',total_distance:30000},{id:'future',start_time:'2026-12-03T12:00:00',total_distance:90000},{id:'err',error:'bad',start_time:'2026-12-01T12:00:00'}];
+let t=calculate(rows,'week','distance',100,now);assert.equal(t.actual,50);assert.equal(t.pending,50);assert.equal(t.percent,50);assert.equal(t.status,'ahead');assert.equal(t.elapsed,3);assert.equal(t.days,7);assert.ok(Math.abs(t.forecast-350/3)<1e-10);
+assert.equal(calculate(rows,'month','distance',100,now).actual,20);assert.equal(calculate(rows,'year','time',10,now).actual,3);assert.equal(calculate(rows,'week','count',2,now).status,'done');assert.equal(calculate(rows,'week','ascent',1000,now).status,'behind');
+assert.equal(calculate([], 'week','distance',100,now).actual,0);assert.equal(calculate([], 'week','distance',100,now).forecast,0);
+const partial=[...rows,{id:'missing',start_time:'2026-12-02T10:00:00'}];t=calculate(partial,'week','distance',100,now);assert.equal(t.complete,false);assert.equal(t.status,'unknown');assert.equal(t.forecast,null);assert.equal(t.n,2);assert.equal(calculate(partial,'week','distance',40,now).status,'done');assert.equal(calculate(partial.slice(-1),'week','distance',100,now).actual,null);
+assert.equal(calculate([], 'month','count',1,new Date(2024,1,29)).days,29);assert.equal(calculate([], 'year','count',1,new Date(2024,1,29)).days,366);assert.equal(calculate([], 'week','count',1,new Date(2026,11,6)).elapsed,7);
+console.log('Objetivos: periodos, unidades, progreso, previsión, duplicados, ausencias y bisiestos: OK');

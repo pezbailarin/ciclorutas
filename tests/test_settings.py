@@ -49,6 +49,32 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.c.get('/api/settings/avatar').mimetype,'image/jpeg')
         self.assertEqual(self.c.delete('/api/settings/avatar',headers=self.headers()).status_code,200)
         self.assertEqual(self.c.get('/api/settings/avatar').status_code,404)
+    def test_sport_profile(self):
+        self.login('admin','initial-password')
+        for method in ('auto','max','reserve'):
+            self.assertEqual(self.c.put('/api/settings',json={'profile':{'hr_method':method,'ftp':200,'max_hr':180,'rest_hr':60}},headers=self.headers()).status_code,200)
+            self.assertEqual(self.c.get('/api/settings').get_json()['profile']['hr_method'],method)
+        for profile in ({'hr_method':'invalid'},{'ftp':-1},{'ftp':True}):
+            self.assertEqual(self.c.put('/api/settings',json={'profile':profile},headers=self.headers()).status_code,400)
+        self.assertEqual(self.c.get('/api/settings').get_json()['profile']['ftp'],200)
+    def test_personal_goals(self):
+        path='/api/settings/goals'
+        self.assertEqual(self.c.get(path).status_code,401)
+        self.login('admin','initial-password')
+        self.assertEqual(self.c.get(path).get_json(),{})
+        goals={'week':{'distance':100.5,'count':3},'month':{'time':12.5},'year':{'ascent':20000}}
+        self.assertEqual(self.c.put(path,json=goals).status_code,403)
+        self.assertEqual(self.c.put(path,json=goals,headers=self.headers()).get_json(),goals)
+        for bad in ({'day':{}},{'week':{'count':1.5}},{'month':{'distance':True}},{'year':{'time':-1}},{'year':{'distance':0}},{'week':{'time':1.123}}):
+            self.assertEqual(self.c.put(path,json=bad,headers=self.headers()).status_code,400)
+        self.assertEqual(self.c.get(path).get_json(),goals)
+        demo=self.app.test_client();self.login('demo','demo',demo)
+        self.assertEqual(demo.get(path).get_json(),{})
+        self.assertEqual(demo.put(path,json={'week':{'count':1}},headers={'X-CSRF-Token':self.token(demo)}).status_code,200)
+        self.assertEqual(demo.get(path).get_json(),{'week':{'count':1}})
+        self.assertEqual(self.c.get(path).get_json(),goals)
+        self.assertEqual(self.c.put(path,json={},headers=self.headers()).get_json(),{})
+
     def test_password_change_invalidates_other_sessions(self):
         other=self.app.test_client();self.login('admin','initial-password',other);self.login('admin','initial-password')
         self.assertEqual(self.c.post('/api/settings/password',json={'current':'wrong','new':'new-password-123','repeat':'new-password-123'},headers=self.headers()).status_code,403)

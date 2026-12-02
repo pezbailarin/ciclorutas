@@ -1,3 +1,36 @@
+# 3.7.4
+
+- Objetivos personales opcionales y recurrentes por semana (lunes a domingo), mes y año: distancia, tiempo activo, salidas y desnivel positivo.
+- Configuración en Estadísticas > Resumen; persistencia en user_settings, sin migración ni dependencias. Demo editable solo durante su sesión aislada.
+- Progreso, pendiente, ritmo esperado por días naturales y previsión lineal; cobertura incompleta explícita. Los objetivos ignoran los filtros comunes y usan el listado canónico de actividades sin reprocesar FIT.
+- Diseño compacto compatible con temas claro/oscuro y móvil. No se modifican backups, Onelap ni tarjetas de actividades.
+
+# 3.7.3
+
+- Zonas cardíacas por FC máxima o reserva (Karvonen), estimación de Tanaka y cobertura de muestras; perfil actual aplicado al histórico.
+- FTP opcional, zonas de potencia y W/kg a partir de muestras válidas, sin releer originales al cambiar el perfil.
+- Consolidación de la inclusión de performance.py en .dockerignore.
+
+# 3.7.2
+
+- Rendimiento: distribuciones por tiempo y distancia, cadencia, potencia y pendiente; caché persistente por actividad, con procedencia y cobertura.
+- Formato español de fechas, periodos y porcentajes en estadísticas.
+
+# 3.7.1
+
+- Calendario anual con intensidad fija por distancia, tiempo, desnivel o salidas; detalle diario y distribución semanal.
+- Comparativa por bicicleta, reparto y evolución de uso, con filtros comunes y cobertura.
+- Sin cambios de base de datos ni nuevas dependencias.
+
+# 3.7.0
+
+- Resumen estadístico ampliado, indicadores secundarios y cobertura por actividad.
+- Filtros comunes de periodo, bicicleta, distancia mínima y desnivel máximo; fechas personalizadas inclusivas.
+- Agrupaciones semanales, mensuales, trimestrales y anuales en Resumen y Evolución.
+- Comparación con periodo anterior cuando existe referencia temporal, modo acumulado y acceso a actividades desde las barras.
+- Los indicadores utilizan exclusivamente los resúmenes existentes; no hay migración de SQLite ni nuevas dependencias.
+- Icono de marcador para añadir POI. Calendario anual, bicicletas, rendimiento, objetivos y mapa de calor quedan para siguientes entregas.
+
 # 3.6.3.1
 
 - Configuración con Perfil, Apariencia y Vinculaciones, cabecera/pestañas fijas y contenido desplazable. Avatar JPEG sin EXIF y datos personales opcionales guardados en SQLite; edad calculada. Preferencias de tema claro/oscuro/sistema, mapas, flechas, brújula, telemetría y copas sincronizadas en el administrador; demo local y separada.

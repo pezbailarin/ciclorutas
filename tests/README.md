@@ -17,3 +17,5 @@ En 3.6.0 `test_comparisons.py` añade casos sintéticos de coincidencia geográf
 En 3.6.2 `test_records.py` añade 13 pruebas de intervalos, interpolación, pausas, huecos, datos ausentes y velocidad corroborada; `test_app.py` añade caché y visibilidad de la API. Si Node está instalado, ejecuta `node --test tests/test_frontend.cjs tests/test_history.cjs`. Verifica manualmente las cuatro pestañas y una tarjeta con todos los indicadores, en escritorio y móvil.
 
 En 3.6.3 se añaden pruebas `test_onelap.py`, un caso de respaldo de originales y exclusión de secretos, y casos de autorización de la integración. La conexión con el proveedor es simulada; comprobar una cuenta real y el resultado de la migración en el servidor.
+
+En 3.7.4, `test_settings.py` comprueba objetivos opcionales, validación, CSRF, persistencia y aislamiento demo. `node --test tests/*.cjs` incluye `test_goals.cjs`: periodos naturales, unidades, progreso, previsión, IDs repetidos, datos ausentes y años bisiestos. En navegador, configurar objetivos, cambiar filtros, recargar, eliminar un objetivo y probar escritorio, móvil y ambos temas.

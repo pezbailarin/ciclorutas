@@ -119,6 +119,7 @@ def install(app, data, version):
             return redirect('/login')
         if request.method not in ('GET','HEAD','OPTIONS') and not valid_csrf(): return jsonify(error='Token CSRF inválido'),403
         if session['role']=='demo':
+            if request.path == '/api/settings/goals': return None
             if request.path.startswith('/api/settings'):
                 if request.method not in ('GET','HEAD','OPTIONS') or request.path!='/api/settings': return jsonify(error='No disponible en la cuenta de demostración'),403
                 return jsonify(profile={'name':'Demo'},appearance={},avatar=False,demo=True)
@@ -127,6 +128,32 @@ def install(app, data, version):
                 response=Response.from_app(demo_app(session['demo_id']),request.environ,buffered=True)
                 response.headers.pop('Set-Cookie',None)
                 return response
+
+    @app.route('/api/settings/goals', methods=['GET', 'PUT'])
+    def personal_goals():
+        demo = session.get('role') == 'demo'
+        if request.method == 'GET':
+            return jsonify(session.get('goals', {}) if demo else json.loads(get_setting('goals', '{}')))
+        body = request.get_json(silent=True)
+        limits = {'distance': 1000000, 'time': 100000, 'count': 100000, 'ascent': 10000000}
+        try:
+            if not isinstance(body, dict) or set(body) - {'week', 'month', 'year'}: raise ValueError()
+            clean = {}
+            for period, metrics in body.items():
+                if not isinstance(metrics, dict) or set(metrics) - limits.keys(): raise ValueError()
+                values = {}
+                for key, value in metrics.items():
+                    if value is None: continue
+                    if type(value) not in (int, float) or not 0 < value <= limits[key]: raise ValueError()
+                    if key in ('count', 'ascent') and int(value) != value: raise ValueError()
+                    if round(value, 2) != value: raise ValueError()
+                    values[key] = value
+                if values: clean[period] = values
+        except (ValueError, OverflowError):
+            return jsonify(error='Objetivos inválidos: introduce cantidades positivas dentro de los límites.'), 400
+        if demo: session['goals'] = clean
+        else: put_setting('goals', json.dumps(clean))
+        return jsonify(clean)
 
     map_names={'OpenStreetMap','IGN Callejero gris','CARTO Voyager','CARTO Positron','CARTO Dark Matter','Immich Light','Immich Dark','CyclOSM','Topográfico','IGN Topográfico','Satélite','PNOA España','IGN Híbrido'}
     @app.route('/api/settings',methods=['GET','PUT'])
@@ -139,17 +166,20 @@ def install(app, data, version):
             changes={}
             if 'profile' in body:
                 src=body['profile']; profile={}
-                if not isinstance(src,dict) or set(src)-{'name','birth','height','weight','rest_hr','max_hr'}: raise ValueError()
+                if not isinstance(src,dict) or set(src)-{'name','birth','height','weight','rest_hr','max_hr','ftp','hr_method'}: raise ValueError()
                 for key,val in src.items():
                     if key=='name':
                         if not isinstance(val,str) or len(val)>100: raise ValueError()
                         profile[key]=val.strip()
+                    elif key=='hr_method':
+                        if val not in ('auto','max','reserve'): raise ValueError()
+                        profile[key]=val
                     elif key=='birth':
                         if val and (not isinstance(val,str) or not datetime.date(1900,1,1)<=datetime.date.fromisoformat(val)<=datetime.date.today()): raise ValueError()
                         profile[key]=val or ''
                     else:
                         if val in ('',None): profile[key]=None; continue
-                        low,high={'height':(50,250),'weight':(20,350),'rest_hr':(20,200),'max_hr':(40,250)}[key]
+                        low,high={'height':(50,250),'weight':(20,350),'rest_hr':(20,200),'max_hr':(40,250),'ftp':(10,2000)}[key]
                         if isinstance(val,bool) or not isinstance(val,(int,float)) or not math.isfinite(val) or not low<=val<=high: raise ValueError()
                         profile[key]=val
                 if profile.get('rest_hr') and profile.get('max_hr') and profile['rest_hr']>=profile['max_hr']: raise ValueError()

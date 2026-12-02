@@ -26,11 +26,12 @@ import bikes
 import duplicates
 import comparisons
 import records
+import performance
 from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.6.3.1'
+VERSION = '3.7.4'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -644,7 +645,7 @@ def clear_activity_caches(conn,rid):
     for table in ('route_summary','route_overview','route_weather','activity_fingerprints','comparison_geometry'):
         conn.execute(f'DELETE FROM {table} WHERE id=?',(rid,))
     conn.execute('DELETE FROM cache WHERE id IN (?,?)',(rid,'elevation:'+rid))
-    conn.execute('DELETE FROM cache WHERE id=?',('records:'+rid,))
+    conn.execute('DELETE FROM cache WHERE id IN (?,?)',('records:'+rid,'performance:'+rid))
     conn.execute('DELETE FROM immich_scans WHERE route=?',(rid,))
 
 
@@ -1024,6 +1025,31 @@ def personal_records():
     return jsonify(results=output,errors=errors,processed=len(processed),next_after=processed[-1] if len(processed)<len(ids) else None)
 
 
+@app.get('/api/performance/<rid>')
+def activity_performance(rid):
+    path=all_route_files().get(rid)
+    if path is None: abort(404)
+    key='performance:'+rid
+    with _records_lock:
+        stamp=performance.VERSION+activity_stamp(rid,path)
+        with db() as conn:
+            cached=conn.execute('SELECT payload FROM cache WHERE id=? AND stamp=?',(key,stamp)).fetchone()
+        if cached: return jsonify(json.loads(cached[0]))
+        try:
+            messages,provenance=activity_messages(rid,path)
+            primary=next((p for i,p in group_paths(rid,path) if i==provenance.get('primary')),path)
+            result=performance.calculate(messages,primary.suffix.lower(),provenance)
+            if activity_stamp(rid,path)!=stamp[len(performance.VERSION):] or rid not in all_route_files():
+                return jsonify(error='Actividad modificada durante el cálculo'),409
+            with db() as conn:
+                if not conn.execute('SELECT 1 FROM purged_routes WHERE id=? UNION SELECT 1 FROM activity_sources WHERE member=?',(rid,rid)).fetchone():
+                    conn.execute('INSERT OR REPLACE INTO cache VALUES (?,?,?)',(key,stamp,json.dumps(result,allow_nan=False)))
+            return jsonify(result)
+        except Exception as exc:
+            log_fit_error(rid,exc)
+            return jsonify(error='No se pudo analizar la actividad'),422
+
+
 @app.get('/api/comparisons/<rid>/profile')
 def comparison_profile(rid):
     path=all_route_files().get(rid)
@@ -1170,7 +1196,7 @@ def purge_route(route_id):
         for table in ('route_names', 'route_notes', 'personalized_routes', 'route_bikes', 'route_added'):
             conn.execute(f'DELETE FROM {table} WHERE id=?', (route_id,))
         conn.execute('DELETE FROM cache WHERE id IN (?,?)', (route_id, 'elevation:'+route_id))
-        conn.execute('DELETE FROM cache WHERE id=?',('records:'+route_id,))
+        conn.execute('DELETE FROM cache WHERE id IN (?,?)',('records:'+route_id,'performance:'+route_id))
         for table in ('route_summary','route_overview','route_weather','comparison_geometry'):
             conn.execute(f'DELETE FROM {table} WHERE id=?',(route_id,))
         conn.execute('DELETE FROM immich_scans WHERE route=?', (route_id,))
