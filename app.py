@@ -30,7 +30,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.6.2'
+VERSION = '3.6.3.1'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -134,11 +134,13 @@ def compress_json(response):
     return response
 
 
-FIT = DEMO_ROOT / 'fits' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_FIT_DIR', '/fits'))
-HISTORY = DEMO_ROOT / 'history' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_HISTORY_DIR', '/history'))
 DATA = DEMO_ROOT / 'data' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_DATA_DIR', '/data'))
+FIT = DEMO_ROOT / 'fits' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_FIT_DIR', str(DATA/'fits')))
+HISTORY = DEMO_ROOT / 'history' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_HISTORY_DIR', str(DATA/'history')))
 BACKGROUND_ENABLED = not DEMO_ROOT and os.environ.get('CICLORUTAS_BACKGROUND', '1') != '0'
 DATA.mkdir(exist_ok=True)
+FIT.mkdir(exist_ok=True)
+HISTORY.mkdir(exist_ok=True)
 PHOTOS = DATA / 'photos'
 PHOTOS.mkdir(exist_ok=True)
 IMPORTS = DATA / 'imports'
@@ -1657,7 +1659,7 @@ def start_background_workers():
             return
         _background_started = True
         app.logger.info('event=startup version=%s', VERSION)
-        jobs = [(weather_loop, 'route-weather'), (duplicate_loop,'route-duplicates')]
+        jobs = [(weather_loop, 'route-weather'), (duplicate_loop,'route-duplicates'), (onelap.loop,'onelap-sync')]
         if IMMICH_ENABLED:
             jobs.append((sync_loop, 'immich-sync'))
         if os.environ.get('CICLORUTAS_WARMUP', '1') != '0':
@@ -1665,6 +1667,26 @@ def start_background_workers():
         for target, name in jobs:
             threading.Thread(target=target, name=name, daemon=True).start()
 
+
+if not DEMO_ROOT:
+    from onelap_service import OnelapService, Busy, NotLinked
+    onelap = OnelapService(DATA,FIT,HISTORY,db,photo_lock,invalidate_inventory)
+
+@app.route('/api/onelap',methods=['GET','PUT','DELETE'])
+@app.post('/api/onelap/<action>')
+def onelap_config(action=None):
+    if DEMO_ROOT: return jsonify(error='Integración no disponible en demo'),403
+    try:
+        if action=='test': return jsonify(onelap.test(json_object()))
+        if action in ('sync','full'): return jsonify(onelap.request_sync(action=='full')),202
+        if action is not None: return jsonify(error='Operación desconocida'),404
+        if request.method=='GET': return jsonify(onelap.status())
+        if request.method=='PUT': return jsonify(onelap.save(json_object()))
+        return jsonify(onelap.unlink())
+    except Busy as exc: return jsonify(error=str(exc)),409
+    except NotLinked as exc: return jsonify(error=str(exc)),409
+    except (ValueError,TypeError): return jsonify(error='Comprueba los datos introducidos o la conexión a Onelap'),400
+    except Exception: return jsonify(error='No se pudo completar la operación con Onelap. Comprueba la conexión y las credenciales.'),502
 
 if not DEMO_ROOT:
     from security import install

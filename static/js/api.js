@@ -4,7 +4,12 @@
     async function api(url, options = {}) {
       const headers = new Headers(options.headers || {});
       if (!['GET','HEAD','OPTIONS'].includes((options.method || 'GET').toUpperCase())) headers.set('X-CSRF-Token', document.querySelector('meta[name="csrf-token"]')?.content || '');
-      const response = await fetch(url, {...options, headers});
+      let response;
+      const retry=(options.method||'GET').toUpperCase()==='GET' && /^\/api\/(routes(?:[/?]|$)|bikes(?:[/?]|$)|poi(?:[/?]|$))/.test(url);
+      for(let attempt=0;;attempt++){
+        try{response=await fetch(url,{...options,headers});break;}
+        catch(e){if(!retry||attempt>=2||options.signal?.aborted||!(e instanceof TypeError))throw e;await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));}
+      }
       if (response.status === 401) { location.assign('/login'); throw new Error('Sesión caducada'); }
       const type = response.headers.get('content-type') || '';
       const body = await response.text();

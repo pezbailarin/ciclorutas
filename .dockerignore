@@ -27,4 +27,9 @@ data-backup-*/
 !duplicates.py
 
 !comparisons.py
+
 !records.py
+!onelap_client.py
+!onelap_service.py
+!activity_storage.py
+!LICENSE-onelap.txt

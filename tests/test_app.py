@@ -71,6 +71,40 @@ class AppTests(unittest.TestCase):
     def listing(self,trash=False):
         return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
 
+    def test_internal_storage_migration_preserves_activity(self):
+        from activity_storage import migrate
+        c=self.client
+        before=self.listing()[0]
+        with self.m.db() as conn:
+            conn.execute('INSERT INTO route_names VALUES (?,?)',(self.rid,'Conservar título'))
+            conn.execute('INSERT INTO route_notes VALUES (?,?)',(self.rid,'Conservar nota'))
+        poi=self.poi();self.assertEqual(poi.status_code,200)
+        self.assertEqual(migrate([(self.root/'fits','fits'),(self.root/'history','history')],self.root/'data'),(1,1))
+        with patch.dict(os.environ,{'CICLORUTAS_FIT_DIR':str(self.root/'data/fits'),'CICLORUTAS_HISTORY_DIR':str(self.root/'data/history')}):
+            importlib.reload(self.m)
+            self.m.app.config.update(TESTING=True,TEST_AUTH_BYPASS=True)
+            self.client=self.m.app.test_client()
+            after=self.listing()[0]
+            self.assertEqual(after['id'],before['id']);self.assertEqual(after['added_at'],before['added_at'])
+            self.assertEqual(after['name'],'Conservar título');self.assertEqual(after['note'],'Conservar nota')
+            self.assertTrue(after['poi_text_only']);self.assertEqual(self.m.all_route_files()[self.rid],self.root/'data/fits/test.fit')
+
+    def test_onelap_api_and_auth(self):
+        c=self.client
+        self.assertFalse(c.get('/api/onelap').get_json()['linked'])
+        with patch('onelap_client.login',return_value=('token','uid','2')):
+            response=c.put('/api/onelap',json={'account':'user@example.com','password':'secret','auto':False,'startup':True,'interval':15})
+            self.assertEqual(response.status_code,200);self.assertTrue(response.get_json()['linked'])
+        self.assertNotIn('secret',c.get('/api/onelap').get_data(as_text=True))
+        self.assertEqual(c.post('/api/onelap/sync',json={}).status_code,202)
+        self.assertEqual(c.post('/api/onelap/sync',json={}).status_code,409)
+        self.assertEqual(c.delete('/api/onelap').status_code,200)
+        self.m.app.config['TEST_AUTH_BYPASS']=False
+        self.assertEqual(c.get('/api/onelap').status_code,401)
+        with c.session_transaction() as sess:sess['role']='admin';sess['csrf']='test-token'
+        self.assertEqual(c.delete('/api/onelap').status_code,403)
+        self.assertEqual(c.get('/api/onelap').status_code,200)
+
     def test_comparison_api_visibility_and_profiles(self):
         c=self.client
         profile=c.get('/api/comparisons/'+self.rid+'/profile')
@@ -110,8 +144,11 @@ class AppTests(unittest.TestCase):
         c.get('/login')
         with c.session_transaction() as session: token=session['csrf']
         self.assertEqual(c.post('/login',data={'username':'demo','password':'demo','csrf_token':token}).status_code,302)
+        page=c.get('/');self.assertEqual(page.status_code,200);self.assertIn('No disponible en la cuenta de demostración',page.get_data(as_text=True))
         with c.session_transaction() as session: token=session['csrf']
         self.assertEqual(c.post('/api/bikes',json={'name':'test'}).status_code,403)
+        self.assertEqual(c.get('/api/onelap').status_code,403)
+        self.assertEqual(c.post('/api/onelap/sync',json={},headers={'X-CSRF-Token':token}).status_code,403)
         self.assertEqual(c.get('/api/bikes').get_json()[0]['name'],'Trek Checkpoint ALR 5 · demo')
         routes=c.get('/api/routes').get_json()
         self.assertEqual(len(routes),3)

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from activity_storage import activity_name, files as original_files
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data'
@@ -57,7 +58,7 @@ def verify_extract(archive, dest):
         seen = set()
         for m in tar:
             p = Path(m.name)
-            if not m.isfile() or m.name in seen or not (m.name in ('manifest.json','data/map.sqlite') or (len(p.parts)==3 and p.parts[:2]==('data','imports') and re.fullmatch(r'[0-9a-f]{64}--[\w. -]+\.(fit|gpx|tcx)',p.name) and m.name=='data/imports/'+p.name) or (len(p.parts)==3 and p.parts[:2]==('data','photos') and p.name not in ('.','..') and m.name=='data/photos/'+p.name)):
+            if not m.isfile() or m.name in seen or not (m.name in ('manifest.json','data/map.sqlite') or (len(p.parts)==3 and p.parts[:2]==('data','imports') and re.fullmatch(r'[0-9a-f]{64}--[\w. -]+\.(fit|gpx|tcx)',p.name) and m.name=='data/imports/'+p.name) or (len(p.parts)==3 and p.parts[0]=='data' and p.parts[1] in ('fits','history') and activity_name(p.name) and m.name=='/'.join(p.parts)) or (len(p.parts)==3 and p.parts[:2]==('data','photos') and p.name not in ('.','..') and m.name=='data/photos/'+p.name)):
                 raise ValueError(f'Entrada no permitida: {m.name}')
             seen.add(m.name)
             target = dest / p
@@ -65,8 +66,10 @@ def verify_extract(archive, dest):
             with tar.extractfile(m) as src, target.open('xb') as out:
                 shutil.copyfileobj(src,out)
     manifest = json.loads((dest/'manifest.json').read_text())
-    if manifest.get('format') != 1:
+    if manifest.get('format') not in (1,2):
         raise ValueError('Formato de copia desconocido')
+    if manifest['format']==1 and not any(n.startswith(('data/fits/','data/history/')) for n in seen):
+        print('AVISO: formato anterior a 3.6.3; puede no incluir actividades externas.',file=sys.stderr)
     files = manifest['sha256']
     if set(files) != seen - {'manifest.json'}:
         raise ValueError('Contenido distinto del manifiesto')
@@ -77,7 +80,7 @@ def verify_extract(archive, dest):
     missing = manifest.get('missing_photos', [])
     if not isinstance(missing,list) or any(not isinstance(n,str) for n in missing) or len(set(missing)) != len(missing) or not set(missing) <= names:
         raise ValueError('Lista de fotos ausentes inválida')
-    if {n for n in files if not n.startswith('data/imports/')} != {'data/map.sqlite'} | {'data/photos/'+n for n in names-set(missing)}:
+    if {n for n in files if not n.startswith(('data/imports/','data/fits/','data/history/'))} != {'data/map.sqlite'} | {'data/photos/'+n for n in names-set(missing)}:
         raise ValueError('Las fotos no coinciden con SQLite')
     if missing: print(f'ADVERTENCIA: copia con {len(missing)} fotos ausentes: '+', '.join(missing),file=sys.stderr)
     (dest/'data/photos').mkdir(exist_ok=True)
@@ -92,7 +95,7 @@ def backup():
         stage = Path(tmp)/'snapshot'
         photos = stage/'data/photos'; photos.mkdir(parents=True)
         target = stage/'data/map.sqlite'
-        print('Creando copia consistente de SQLite y fotografías…',flush=True)
+        print('Creando copia consistente de SQLite, fotografías y actividades…',flush=True)
         missing = []
         with exclusive(DATA/'.photo-backup.lock'):
             with contextlib.closing(sqlite3.connect((DATA/'map.sqlite').as_uri()+'?mode=ro',uri=True,timeout=30)) as src, contextlib.closing(sqlite3.connect(target)) as dst:
@@ -113,15 +116,25 @@ def backup():
                 for src in (DATA/'imports').iterdir():
                     if src.is_file() and not src.is_symlink() and re.fullmatch(r'[0-9a-f]{64}--[\w. -]+\.(fit|gpx|tcx)',src.name):
                         shutil.copy2(src,imported/src.name)
+            for kind in ('fits','history'):
+                folder=stage/'data'/kind; folder.mkdir()
+                for src in original_files(DATA/kind):
+                    # No hard links: verify a detached copy of each original.
+                    before=digest(src); shutil.copy2(src,folder/src.name)
+                    if digest(folder/src.name)!=before or digest(src)!=before: raise ValueError(f'Original cambiado: {src.name}')
         # Only the detached snapshot is modified, outside the photo lock.
         with contextlib.closing(sqlite3.connect(target)) as dst:
             tables = {r[0] for r in dst.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             with dst:
+                if 'onelap_config' in tables:
+                    # No credential ciphertext or encryption key in portable backups.
+                    dst.execute('PRAGMA secure_delete=ON')
+                    dst.execute('UPDATE onelap_config SET credentials=NULL')
                 for table in ('cache','route_overview','route_summary','fit_hash','activity_fingerprints'):
                     if table in tables: dst.execute('DELETE FROM '+table)
             dst.execute('VACUUM')
         files = {str(p.relative_to(stage)):digest(p) for p in (stage/'data').rglob('*') if p.is_file()}
-        (stage/'manifest.json').write_text(json.dumps({'format':1,'created':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sha256':files,'missing_photos':missing},indent=2))
+        (stage/'manifest.json').write_text(json.dumps({'format':2,'created':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sha256':files,'missing_photos':missing},indent=2))
         archive = Path(tmp)/'backup.tar.gz'
         with tarfile.open(archive,'w:gz',compresslevel=3) as tar:
             for name in ['manifest.json',*sorted(files)]:tar.add(stage/name,arcname=name,recursive=False)
@@ -185,7 +198,7 @@ def compose(*args):
 def restore():
     archives=sorted(BACKUPS.glob(PATTERN),reverse=True)
     if not archives: raise ValueError('No hay copias en backups/')
-    print('Se verificará la copia, se detendrá Ciclorutas y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nLos archivos sincronizados, Endurain, Immich y .env no se modifican. Las importaciones manuales se restauran con data/')
+    print('Se verificará la copia, se detendrá Ciclorutas y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nSe restauran los originales incluidos en la copia. Las copias anteriores a 3.6.3 pueden no contener los FIT externos. Endurain, Immich y .env no se modifican. Deberás vincular Onelap nuevamente.')
     for i,p in enumerate(archives,1): print(f'{i}. {p.name} ({p.stat().st_size/1048576:.1f} MiB)')
     choice=input('Número de copia (Enter cancela): ').strip()
     if not choice:return

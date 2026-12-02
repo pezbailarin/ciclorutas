@@ -1,5 +1,6 @@
 """Authentication and isolated, disposable demo instances."""
-import os, secrets, time, threading, tempfile, importlib.util, sys
+import os, secrets, time, threading, tempfile, importlib.util, sys, sqlite3, json, datetime, math, hashlib, io
+from contextlib import closing
 from pathlib import Path
 from flask import request, session, redirect, render_template, jsonify, Response, abort
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -19,6 +20,21 @@ def install(app, data, version):
     app.secret_key = private_file(data / '.session-key', lambda: secrets.token_hex(32))
     password_hash = os.environ.get('CICLORUTAS_ADMIN_PASSWORD_HASH') or generate_password_hash(private_file(data / '.admin-password', lambda: secrets.token_urlsafe(24)))
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.environ.get('CICLORUTAS_SECURE_COOKIE','0')=='1', PERMANENT_SESSION_LIFETIME=3600*12)
+    # Store only a password hash, never the cleartext password. The original
+    # environment/file credential remains the bootstrap until a change is saved.
+    def settings_db():
+        return sqlite3.connect(data / 'map.sqlite', timeout=15)
+    with closing(settings_db()) as conn, conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS user_settings (key TEXT PRIMARY KEY, value BLOB NOT NULL)')
+    def get_setting(key, default=None):
+        with closing(settings_db()) as conn:
+            row=conn.execute('SELECT value FROM user_settings WHERE key=?',(key,)).fetchone()
+            return row[0] if row else default
+    def put_setting(key,value):
+        with closing(settings_db()) as conn, conn:
+            conn.execute('INSERT OR REPLACE INTO user_settings VALUES (?,?)',(key,value))
+    def current_hash(): return get_setting('password_hash',password_hash)
+    def password_revision(): return hashlib.sha256(current_hash().encode()).hexdigest()
     demos = {}; lock = threading.RLock(); attempts = {}
 
     def csrf():
@@ -30,7 +46,7 @@ def install(app, data, version):
 
     def valid_csrf():
         token = request.headers.get('X-CSRF-Token') or request.form.get('csrf_token','')
-        return bool(session.get('csrf')) and secrets.compare_digest(session['csrf'], token)
+        return bool(session.get('csrf')) and isinstance(token,str) and secrets.compare_digest(session['csrf'].encode(), token.encode())
 
     def discard(key):
         item = demos.pop(key, None)
@@ -40,7 +56,11 @@ def install(app, data, version):
     def login():
         error = ''
         if request.method=='POST':
-            if not valid_csrf(): abort(403)
+            if not valid_csrf():
+                # A repeated POST may arrive after the successful login rotated CSRF.
+                # Never authenticate or change role using an invalid token.
+                if session.get('role') in ('admin','demo'): return redirect('/',303)
+                return render_template('login.html',error='El formulario ha caducado. Introduce de nuevo tus credenciales.',version=version),403
             user=request.form.get('username',''); password=request.form.get('password','')
             with lock:
                 now=time.monotonic(); ip=request.remote_addr or 'unknown'
@@ -50,10 +70,11 @@ def install(app, data, version):
                 if count>=10: return render_template('login.html',error='Demasiados intentos. Prueba en cinco minutos.',version=version),429
                 if len(attempts)>=2048 and ip not in attempts: return 'Demasiados intentos',429
                 attempts[ip]=(start,count+1)
-                role = 'demo' if user=='demo' and password=='demo' else ('admin' if user=='admin' and len(password)<=1024 and check_password_hash(password_hash,password) else None)
+                role = 'demo' if user=='demo' and password=='demo' else ('admin' if user=='admin' and len(password)<=1024 and check_password_hash(current_hash(),password) else None)
                 if role:
                     attempts.pop(ip,None); discard(session.get('demo_id')); session.clear(); session.permanent=True; session['role']=role; csrf()
                     if role=='demo': session['demo_id']=secrets.token_urlsafe(24)
+                    else: session['password_revision']=password_revision()
                     return redirect('/')
             error='Usuario o contraseña incorrectos'
         return render_template('login.html',error=error,version=version)
@@ -92,13 +113,87 @@ def install(app, data, version):
         if session.get('role') not in ('admin','demo'):
             if request.path.startswith(('/api/','/photos/')): return jsonify(error='Inicia sesión'),401
             return redirect('/login')
+        if session.get('role')=='admin' and get_setting('password_hash') and session.get('password_revision')!=password_revision():
+            session.clear()
+            if request.path.startswith('/api/'): return jsonify(error='Inicia sesión de nuevo'),401
+            return redirect('/login')
         if request.method not in ('GET','HEAD','OPTIONS') and not valid_csrf(): return jsonify(error='Token CSRF inválido'),403
         if session['role']=='demo':
+            if request.path.startswith('/api/settings'):
+                if request.method not in ('GET','HEAD','OPTIONS') or request.path!='/api/settings': return jsonify(error='No disponible en la cuenta de demostración'),403
+                return jsonify(profile={'name':'Demo'},appearance={},avatar=False,demo=True)
             with lock:
                 # Fully consume the response before releasing the temporary workspace lock.
                 response=Response.from_app(demo_app(session['demo_id']),request.environ,buffered=True)
                 response.headers.pop('Set-Cookie',None)
                 return response
+
+    map_names={'OpenStreetMap','IGN Callejero gris','CARTO Voyager','CARTO Positron','CARTO Dark Matter','Immich Light','Immich Dark','CyclOSM','Topográfico','IGN Topográfico','Satélite','PNOA España','IGN Híbrido'}
+    @app.route('/api/settings',methods=['GET','PUT'])
+    def user_settings():
+        if request.method=='GET':
+            return jsonify(profile=json.loads(get_setting('profile','{}')),appearance=json.loads(get_setting('appearance','{}')),avatar=bool(get_setting('avatar')),demo=False)
+        body=request.get_json(silent=True)
+        try:
+            if not isinstance(body,dict) or set(body)-{'profile','appearance'}: raise ValueError()
+            changes={}
+            if 'profile' in body:
+                src=body['profile']; profile={}
+                if not isinstance(src,dict) or set(src)-{'name','birth','height','weight','rest_hr','max_hr'}: raise ValueError()
+                for key,val in src.items():
+                    if key=='name':
+                        if not isinstance(val,str) or len(val)>100: raise ValueError()
+                        profile[key]=val.strip()
+                    elif key=='birth':
+                        if val and (not isinstance(val,str) or not datetime.date(1900,1,1)<=datetime.date.fromisoformat(val)<=datetime.date.today()): raise ValueError()
+                        profile[key]=val or ''
+                    else:
+                        if val in ('',None): profile[key]=None; continue
+                        low,high={'height':(50,250),'weight':(20,350),'rest_hr':(20,200),'max_hr':(40,250)}[key]
+                        if isinstance(val,bool) or not isinstance(val,(int,float)) or not math.isfinite(val) or not low<=val<=high: raise ValueError()
+                        profile[key]=val
+                if profile.get('rest_hr') and profile.get('max_hr') and profile['rest_hr']>=profile['max_hr']: raise ValueError()
+                changes['profile']=json.dumps(profile)
+            if 'appearance' in body:
+                src=body['appearance']
+                if not isinstance(src,dict) or set(src)-{'theme','map_light','map_dark','arrows','compass','telemetry','trophies'}: raise ValueError()
+                for key,val in src.items():
+                    if key=='theme': ok=val in ('auto','light','dark')
+                    elif key.startswith('map_'): ok=isinstance(val,str) and val in map_names
+                    else: ok=isinstance(val,bool)
+                    if not ok: raise ValueError()
+                changes['appearance']=json.dumps(src)
+            with lock, closing(settings_db()) as conn, conn:
+                for key,val in changes.items():
+                    if key=='appearance':
+                        old=json.loads(get_setting('appearance','{}'));old.update(json.loads(val));val=json.dumps(old)
+                    conn.execute('INSERT OR REPLACE INTO user_settings VALUES (?,?)',(key,val))
+            return jsonify(ok=True)
+        except (ValueError,TypeError,OverflowError): return jsonify(error='Comprueba los datos introducidos'),400
+
+    @app.route('/api/settings/avatar',methods=['GET','POST','DELETE'])
+    def user_avatar():
+        if request.method=='GET':
+            value=get_setting('avatar')
+            return Response(value,mimetype='image/jpeg') if value else ('',404)
+        if request.method=='DELETE':
+            with closing(settings_db()) as conn, conn: conn.execute("DELETE FROM user_settings WHERE key='avatar'")
+            return jsonify(ok=True)
+        from photo_service import jpeg
+        try: value=jpeg(request.files['photo'].stream,(384,384),88)
+        except (ValueError,OSError,KeyError): return jsonify(error='Imagen inválida o demasiado grande'),400
+        put_setting('avatar',value);return jsonify(ok=True)
+
+    @app.post('/api/settings/password')
+    def change_password():
+        body=request.get_json(silent=True)
+        if not isinstance(body,dict): return jsonify(error='Datos inválidos'),400
+        old,new,repeat=(body.get(k) for k in ('current','new','repeat'))
+        if not all(isinstance(v,str) and len(v)<=1024 for v in (old,new,repeat)) or len(new)<10 or new!=repeat: return jsonify(error='La nueva contraseña debe tener al menos 10 caracteres y coincidir con la repetición'),400
+        with lock:
+            if not check_password_hash(current_hash(),old): return jsonify(error='Contraseña actual incorrecta'),403
+            put_setting('password_hash',generate_password_hash(new));session['password_revision']=password_revision()
+        return jsonify(ok=True)
 
     @app.after_request
     def headers(response):

@@ -1,3 +1,21 @@
+# 3.6.3.1
+
+- Configuración con Perfil, Apariencia y Vinculaciones, cabecera/pestañas fijas y contenido desplazable. Avatar JPEG sin EXIF y datos personales opcionales guardados en SQLite; edad calculada. Preferencias de tema claro/oscuro/sistema, mapas, flechas, brújula, telemetría y copas sincronizadas en el administrador; demo local y separada.
+- Cambio de contraseña con verificación de la actual y confirmación; hash en SQLite (incluido en respaldos portables), sesiones de administrador anteriores invalidadas. Demo no puede cambiar contraseña, perfil, avatar ni vinculaciones, también en API.
+- Login: prevenir doble envío, mantener CSRF y recuperar un POST repetido de una sesión ya autenticada con redirección; formulario caducado sin sesión devuelve 403 con mensaje en español.
+- Onelap: checkboxes de tamaño normal y alineación izquierda, mensaje de comprobación junto al botón y estados claros; mensajes de sincronización separados. No se modifican el sincronizador, la migración ni el formato de backup.
+- Hasta dos reintentos de peticiones GET de rutas/bicicletas/POI ante fallos de red; no se reintentan escrituras. No se modifica la altura de las tarjetas de actividades.
+- Pruebas adicionales de autenticación, ajustes, avatar, cambio de contraseña y copia portable.
+
+# 3.6.3
+
+- Integración opcional OnelapFit: autenticación regional, cifrado Fernet, estado y sincronización manual/automática; sin `onelap-fit-export` ni cron adicional para Onelap.
+- Originales dentro de `data/fits/` y `data/history/`, manteniendo sus nombres y precedencia. Migración con SHA-256, sin cambios de identificadores ni borrado de orígenes.
+- Backups verificados formato 2 incluyen originales internos; restauración compatible con formato 1 (aviso por archivos externos). Retención de siete copias intacta; credenciales y clave excluidas.
+- Configuración solo administrador, CSRF existente, demo aislada. Nueva dependencia cryptography. Cliente adaptado de onelap-fit-export (MIT).
+- Se incorpora la corrección `!records.py` en `.dockerignore`.
+- Pruebas de almacenamiento, sincronización simulada, cifrado, respaldo y API. Sin validación real de Onelap ni Docker en el entorno de desarrollo.
+
 # 3.6.2
 
 - Estadísticas a pantalla completa con Resumen, Récords, Evolución y Clasificaciones; filtros por bicicleta, periodo, distancia y desnivel en las vistas nuevas.

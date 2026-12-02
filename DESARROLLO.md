@@ -9,6 +9,8 @@ La interfaz conserva Leaflet y los recursos locales verificados. Los scripts cl�
 - `profile-data.js`: decodificación del perfil compacto.
 - `weather-view.js`: presentación meteorológica.
 - `tooltips.js`: tooltips delegados.
+- `settings.js`, `onelap_service.py`, `onelap_client.py`: configuración y sincronización opcional OnelapFit. El cliente adapta código MIT (ver `LICENSE-onelap.txt`); el servicio cifra las credenciales con Fernet y coordina las descargas mediante bloqueo de proceso y archivo.
+- `activity_storage.py`, `migrar_actividades.py`: conservación de nombres y verificación SHA-256 de originales migrados.
 - `history.js`: récords, evolución mensual, clasificaciones, filtros e indicadores.
 - `records.py`: intervalos GPS sobre los registros originales y velocidad máxima corroborada. Utiliza la tabla `cache` con clave `records:<id>` y sello de actividad; se invalida con fusiones, separación y borrado. La API calcula como máximo una actividad sin caché por petición.
 
@@ -26,7 +28,7 @@ Instala Git y GitHub CLI (`gh`) en el equipo y autentícate con `gh auth login`.
 
 ```sh
 git init -b main
-git add -- .gitignore .dockerignore .env.example app.py fit_data.py gunicorn_conf.py fetch_leaflet.py fetch_maplibre.py backup_tools.py backup.sh restore.sh test.sh descargar_historial.sh README.md MANUAL.md CONFIGURACION.md RESPALDOS.md PRIVACIDAD.md DESARROLLO.md CHANGELOG.md Dockerfile compose.yaml static templates tests flujo-sincronizacion.svg flujo-sincronizacion.png
+git add -- .gitignore .dockerignore .env.example activity_storage.py migrar_actividades.py onelap_client.py onelap_service.py LICENSE-onelap.txt MIGRACION-3.6.3.md requirements.txt app.py fit_data.py gunicorn_conf.py fetch_leaflet.py fetch_maplibre.py backup_tools.py backup.sh restore.sh test.sh descargar_historial.sh README.md MANUAL.md CONFIGURACION.md RESPALDOS.md PRIVACIDAD.md DESARROLLO.md CHANGELOG.md Dockerfile compose.yaml static templates tests flujo-sincronizacion.svg flujo-sincronizacion.png
 git diff --cached --stat
 git diff --cached
 ```

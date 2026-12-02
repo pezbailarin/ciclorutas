@@ -72,6 +72,32 @@ class BackupTests(unittest.TestCase):
         self.assertEqual((dest/'data/imports'/name).read_bytes(),b'original activity')
         self.assertFalse((dest/'data/imports/.temporary.gpx').exists())
 
+    def test_internal_originals_and_no_credentials(self):
+        for kind in ('fits','history'):
+            folder=self.data/kind;folder.mkdir();(folder/'Original FIT.fit').write_bytes(kind.encode());(folder/'.pending.fit').write_bytes(b'partial')
+        (self.data/'.onelap-key').write_bytes(b'not for backup')
+        with sqlite3.connect(self.data/'map.sqlite') as db:
+            db.execute('CREATE TABLE onelap_config (id INTEGER,settings TEXT,credentials BLOB)')
+            db.execute('INSERT INTO onelap_config VALUES (1,?,?)', ('{}',b'encrypted-secret'))
+        dest,_=self.extract(self.archive())
+        for kind in ('fits','history'):
+            self.assertEqual((dest/'data'/kind/'Original FIT.fit').read_bytes(),kind.encode())
+            self.assertFalse((dest/'data'/kind/'.pending.fit').exists())
+        self.assertFalse((dest/'data/.onelap-key').exists())
+        with sqlite3.connect(dest/'data/map.sqlite') as db:
+            self.assertIsNone(db.execute('SELECT credentials FROM onelap_config').fetchone()[0])
+        with sqlite3.connect(self.data/'map.sqlite') as db:
+            self.assertEqual(db.execute('SELECT credentials FROM onelap_config').fetchone()[0],b'encrypted-secret')
+
+    def test_profile_avatar_and_password_hash_in_portable_backup(self):
+        rows=[('profile','{"name":"Test"}'),('appearance','{"theme":"dark"}'),('avatar',b'jpeg-test'),('password_hash','scrypt:fixture')]
+        with sqlite3.connect(self.data/'map.sqlite') as db:
+            db.execute('CREATE TABLE user_settings (key TEXT PRIMARY KEY,value BLOB NOT NULL)')
+            db.executemany('INSERT INTO user_settings VALUES (?,?)',rows)
+        dest,_=self.extract(self.archive())
+        with sqlite3.connect(dest/'data/map.sqlite') as db:
+            self.assertEqual(dict(db.execute('SELECT key,value FROM user_settings')),dict(rows))
+
     def test_missing_photo_is_recorded(self):
         (self.data/'photos/test.jpg').unlink()
         dest,count = self.extract(self.archive())

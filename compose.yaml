@@ -34,6 +34,4 @@ services:
       - "host.docker.internal:host-gateway"
       - "cesarpi:host-gateway"
     volumes:
-      - ../onelap-fit-export/fit:/fits:ro
-      - ./fit-history:/history:ro
       - ./data:/data
