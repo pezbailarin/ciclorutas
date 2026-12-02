@@ -11,11 +11,61 @@
       return node;
     };
 
+    uiPaths.pencil = '<path d="m14 5 5 5M4 20l5-1L21 7l-4-4L5 15z"/>';
+    uiPaths.compare = '<path d="M4 4v15m0-14h14l-4-4m4 4-4 4M20 20V5m0 14H6l4-4m-4 4 4 4"/>';
+
+    // Name editing and bicycle assignment are independent operations.
+    function routeHeader({name, date, bikePicker, saveName, assignBike}) {
+      const header=el('div','','activity-header');
+      const meta=el('div','','activity-meta name-actions');
+      const dateNode=el('span',date||'Sin fecha','subtitle detail-date');
+      meta.append(dateNode);if(bikePicker)meta.append(bikePicker.wrap);
+      const read=el('button','','activity-name');read.type='button';
+      read.setAttribute('aria-label','Editar nombre de la ruta');read.title='Editar nombre';
+      const label=el('span',name,'activity-name-text');read.append(label,uiIcon('pencil'));
+      const form=el('form','','activity-name-form');form.hidden=true;
+      const input=el('textarea');input.rows=2;input.maxLength=250;input.required=true;
+      input.setAttribute('aria-label','Nombre de la ruta');
+      const buttons=el('div','','activity-edit-actions');
+      const cancel=el('button','Cancelar'),save=el('button','Guardar','primary');
+      cancel.type='button';save.type='submit';buttons.append(cancel,save);form.append(input,buttons);
+      const error=el('div','','activity-edit-error');error.setAttribute('role','alert');error.hidden=true;
+      header.append(meta,read,form,error);
+      let busy=false, editing=false, currentBike=bikePicker?.selectNode.value;
+      function showError(message){error.textContent=message||'';error.hidden=!message;}
+      function sync(){read.disabled=busy;input.disabled=busy;save.disabled=busy;cancel.disabled=busy;bikePicker?.setDisabled(busy||editing);}
+      function finish(){editing=false;form.hidden=true;read.hidden=false;sync();read.focus();}
+      read.onclick=()=>{if(busy)return;showError('');editing=true;input.value=label.textContent;read.hidden=true;form.hidden=false;sync();input.focus();input.select();};
+      cancel.onclick=()=>{showError('');finish();};
+      form.onsubmit=async event=>{
+        event.preventDefault();if(busy||!editing)return;
+        if(!input.value.trim()){showError('Introduce un nombre para la ruta.');input.focus();return;}
+        if(input.value.trim()===label.textContent){finish();return;}
+        busy=true;showError('');sync();
+        try{await saveName(input);label.textContent=input.value;finish();}
+        catch(e){showError(e.message||'No se pudo guardar el nombre.');}
+        finally{busy=false;sync();if(header.isConnected)(editing?input:read).focus();}
+      };
+      input.addEventListener('keydown',event=>{
+        if(event.isComposing||event.keyCode===229)return;
+        if(event.key==='Escape'){event.preventDefault();if(!busy)cancel.click();}
+        else if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();if(!busy)form.requestSubmit();}
+      });
+      if(bikePicker)bikePicker.selectNode.addEventListener('change',async()=>{
+        const value=bikePicker.selectNode.value;if(value===currentBike||busy||editing)return;
+        busy=true;showError('');sync();
+        try{await assignBike(value);currentBike=value;}
+        catch(e){bikePicker.setValue(currentBike);showError(e.message||'No se pudo cambiar la bicicleta.');}
+        finally{busy=false;sync();}
+      });
+      return header;
+    }
+
     function askConfirm(message, danger=false, acceptLabel=null){
       const dialog=$('confirmDialog');if(dialog.open)return Promise.resolve(false);
       $('confirmMessage').textContent=message;$('confirmAccept').className=danger?'danger':'primary';
       $('confirmAccept').textContent=acceptLabel||(danger?'Eliminar':'Confirmar');dialog.returnValue='cancel';
       return new Promise(resolve=>{dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true});dialog.showModal();});
     }
-    Object.assign(namespace, { uiPaths, uiIcon, $, el, askConfirm });
+    Object.assign(namespace, { uiPaths, uiIcon, $, el, askConfirm, routeHeader });
 })(globalThis.Ciclorutas ||= {});

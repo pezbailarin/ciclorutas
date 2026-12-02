@@ -1,3 +1,25 @@
+# 3.8.1.3
+
+- Dibuja el contorno negro y los segmentos coloreados de la actividad en un único Canvas, en ese orden, para evitar que se transformen o redibujen en fotogramas distintos durante el zoom. Conserva el zoom animado y las protecciones MapLibre.
+
+# 3.8.1.2
+
+- Recupera la animación de zoom de Leaflet y sincroniza el lienzo vectorial durante la transición, sin callbacks diferidos del adaptador tras retirar la capa.
+- Agrupa actualizaciones por fotograma y redimensiona MapLibre únicamente cuando cambia el tamaño del panel.
+- La prueba de diagnóstico usa la versión de la aplicación en lugar de una constante obsoleta.
+
+# 3.8.1.1
+
+- Protege el ciclo de vida de la capa MapLibre y sincroniza su cámara con Leaflet.
+- Evita excepciones de callbacks tras retirar una capa y conserva el mapa ráster de respaldo.
+- Desactiva la animación de zoom de Leaflet para evitar transformaciones divergentes.
+
+# 3.8.1
+
+- Cabecera de actividad compacta: fecha y bicicleta en una fila, nombre legible con edición bajo demanda, Guardar y Cancelar solo durante la edición. Asignación de bicicleta independiente y guardado directo con recuperación visual ante errores.
+- Comparar actividad se traslada a la barra de acciones con Añadir POI, Exportar GPX y Eliminar. Iconos accesibles y objetivos táctiles adaptados.
+- Anotaciones plegadas inicialmente, incluso si están vacías, y espaciado reducido en el panel de detalles. Sin cambios en API, datos, algoritmos ni dependencias.
+
 # 3.8.0
 
 - Sistema: diagnóstico local, almacenamiento y visibilidad de las copias locales (montaje de solo lectura).

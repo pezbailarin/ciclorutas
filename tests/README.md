@@ -28,3 +28,9 @@ En 3.7.5.1, `test_heatmap.cjs` añade pruebas de trazados continuos, frecuencia 
 3.7.6: `node --test tests/*.cjs` incluye la auditoría cruzada de resumen, bicicletas, calendario y objetivos, además de `test_import_ui.cjs` (controlador real con DOM y API simulados). `test_app.py` incluye regresiones de identificador inválido de Immich y paginación inesperada. Ejecutar `./test.sh` para integración con Flask/FIT y Docker.
 
 - `test_system.py`: diagnóstico sin secretos, análisis no destructivo, ahorro, protección ante fallo de copia, imágenes inválidas, ediciones concurrentes y restauración selectiva. `test_app.py` verifica también el aislamiento de Sistema en demo y la reutilización del resumen.
+
+En 3.8.1 se añade `verify_activity_header_browser.py`, prueba opcional sin red del renderizador real de Detalles, con API simulada. Ejecutar `python tests/verify_activity_header_browser.py` en un equipo con Playwright y Chromium (ruta configurable con `CHROMIUM`). No forma parte de `test.sh`, no añade dependencias al contenedor. Comprueba edición/cancelación del nombre, errores y reintentos, asignación de bicicleta, acciones accesibles, anotaciones plegadas y dimensiones en ambos temas y modo táctil. Verificar además con la aplicación completa en el navegador.
+
+En 3.8.1.2, `test_frontend.cjs` comprueba la animación vectorial con eventos simulados de Leaflet, la agrupación por fotograma, el redimensionamiento solo por cambio de tamaño y la retirada segura de capas. La fluidez y alineación de cartografía real requieren validación en navegador.
+
+En 3.8.1.3, `test_frontend.cjs` comprueba con dobles de Leaflet que el contorno y los segmentos coloreados se insertan en el mismo Canvas y en el orden correcto. La animación real requiere validación visual.

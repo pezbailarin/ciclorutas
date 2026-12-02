@@ -79,8 +79,7 @@
     <div id="map"></div>
     <section class="elevation-panel"><div class="profile-grip" title="Arrastra para cambiar la altura del perfil"></div><div class="profile-heading"><div class="profile-title"><h3>Perfil de altura</h3><button id="profileExpand" type="button" aria-label="Ampliar perfil" title="Ampliar perfil" aria-expanded="false" aria-controls="profileDialog"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div><div class="profile-legend"><span>● Altitud</span><label><input id="showSpeed" type="checkbox" checked> Velocidad</label><label class="hr-label"><input id="showHR" type="checkbox"> FC</label><label class="cad-label"><input id="showCad" type="checkbox"> Cadencia</label><label class="temp-label"><input id="showTemp" type="checkbox"> Temperatura</label></div></div><canvas id="elevationChart" aria-label="Perfil de elevación por distancia"></canvas><div id="elevationInfo" role="status"></div></section>
 
-    <aside class="right">
-      <div class="selected-route-heading"><h2>Ruta seleccionada</h2><span id="selectedRouteDate" class="subtitle detail-date" hidden></span></div>
+    <aside class="right" aria-label="Detalles de actividad">
       <div id="summary"></div>
       <div class="status" id="status"></div>
       <details id="poiSection" class="detail-fold"><summary><strong>Puntos de interés</strong><span id="poiCount" class="fold-count"></span></summary><div id="pois"></div></details>

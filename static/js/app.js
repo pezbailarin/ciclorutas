@@ -1,6 +1,6 @@
     const { uiPaths, uiIcon, $, el, askConfirm, loadVectorAssets, api, fmtDate, formatDateES, ridingTime, formatDistanceKm, formatDistanceKmInt, formatSimple, formatSpeed, formatDuration, compactTime, routeComparator, decodeProfile, windDir, weatherNum, weatherIcon, windArrow, installTooltips } = globalThis.Ciclorutas;
     const Bikes=globalThis.Ciclorutas.Bikes, History=globalThis.Ciclorutas.History;
-    const map = L.map('map');
+    const map = L.map('map',{zoomAnimation:true});
     globalThis.Ciclorutas.installMapWheel(map);
     const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
     const mapConfig=JSON.parse(document.getElementById('ciclorutas-config').textContent);
@@ -34,10 +34,14 @@
       if(baseName===name)return;
       let layer=null;
       try{await loadVectorAssets();if(ticket!==baseRequest)return;
-        layer=L.maplibreGL({style:vectorStyles[name],pane:'tilePane',interactive:false,attribution:osm+' · <a href="https://immich.app/">Immich</a>'});pendingVector=layer;layer.addTo(map);
+        layer=globalThis.Ciclorutas.createSafeVectorLayer(L,{style:vectorStyles[name],pane:'tilePane',interactive:false,attribution:osm+' · <a href="https://immich.app/">Immich</a>'},error=>{
+          if(currentBase===layer){const fallback=fallbackFor(name);commitBase(fallback,baseMaps[fallback]);console.warn(name+':',error);}
+          else if(pendingVector===layer&&map.hasLayer(layer))map.removeLayer(layer);
+        });pendingVector=layer;layer.addTo(map);
+        if(layer.getLoadFailure())throw layer.getLoadFailure();
         const gl=layer.getMaplibreMap();
         await new Promise((resolve,reject)=>{let timer;const finish=(error)=>{clearTimeout(timer);gl.off('load',ready);gl.off('error',failed);error?reject(error):resolve();};const ready=()=>finish();const failed=e=>{if(!gl.isStyleLoaded())finish(e.error||Error('Error de mapa vectorial'));};timer=setTimeout(()=>finish(Error('Tiempo de espera del mapa agotado')),18000);gl.on('load',ready);gl.on('error',failed);if(gl.loaded())ready();});
-        if(ticket!==baseRequest){if(map.hasLayer(layer))map.removeLayer(layer);return;}pendingVector=null;commitBase(name,layer);
+        if(ticket!==baseRequest){if(map.hasLayer(layer))map.removeLayer(layer);return;}if(layer.getLoadFailure())throw layer.getLoadFailure();pendingVector=null;commitBase(name,layer);
       }catch(e){if(layer&&map.hasLayer(layer))try{map.removeLayer(layer)}catch(_){}if(ticket!==baseRequest)return;pendingVector=null;const fallback=fallbackFor(name);commitBase(fallback,baseMaps[fallback]);if(baseSelect)baseSelect.title=name+' no disponible; vuelve a seleccionarlo para reintentar';console.warn(name+':',e);}
     }
     function syncThemeMap(){const theme=effectiveTheme();if(theme===lastMapTheme)return;lastMapTheme=theme;const name=desiredBase(theme);if(name!==baseName||pendingVector)chooseBase(name);}
@@ -208,7 +212,7 @@
       const row=el('div');for(const [color,label] of [...bands.map((b,i)=>[b[0],labels[i]]),['#8b9297','Sin dato']]){const span=el('span');const i=el('i');i.style.background=color;span.append(i,document.createTextNode(label));row.append(span);}keyNode.append(row);
       if(speedScale==='relative'&&Number.isFinite(lo)){const range=el('div',`Rango de la ruta: ${f(lo)}–${f(hi)} km/h`);keyNode.append(range);}
     }
-    function drawOutline(coords,weight){L.polyline(coords,{renderer:outlineRenderer,pane:'routeOutlinePane',color:'#111',weight:weight+1.4,opacity:1,interactive:false,smoothFactor:0,lineCap:'round',lineJoin:'round'}).addTo(outlines);}
+    function drawOutline(coords,weight,colored=false){L.polyline(coords,{renderer:colored?speedRenderer:outlineRenderer,pane:colored?'speedTrackPane':'routeOutlinePane',color:'#111',weight:weight+1.4,opacity:1,interactive:false,smoothFactor:0,lineCap:'round',lineJoin:'round'}).addTo(colored?speedLayer:outlines);}
     function speedStrokeWeight(){return highContrastMap()?5.2:4.8;}
     const toolControl=L.control({position:'topright'});let modeButton,fitButton,speedMenu;
     function syncSpeedMenu(){if(!speedMenu)return;for(const b of speedMenu.querySelectorAll('button')){b.hidden=b.dataset.mode==='bike'?(!all||!Bikes.has()):all&&b.dataset.mode!=='off';b.setAttribute('aria-checked',String(b.dataset.mode===(all?(bikeMapColor?'bike':'off'):(colorBySpeed?speedScale:'off'))));}speedMenu.querySelector('.km-option').hidden=all;}
@@ -251,9 +255,12 @@
       if(speedTrack.length<2||!vs.some(Number.isFinite)){modeButton.title='No hay datos para este modo';keyNode.textContent='Sin datos para '+(metric?.title||'velocidad');keyNode.hidden=false;return;}modeButton.title='Color del trazado';
       const limits=metric?.limits||speedThresholds(vs,speedScale==='relative'||!!metric?.relative);
       if(metric){keyNode.replaceChildren();keyNode.textContent=metric.title;const row=el('div');const f=v=>Number(v.toFixed(1)).toLocaleString('es-ES');const labels=[`< ${f(limits[0])}`,`${f(limits[0])}–${f(limits[1])}`,`${f(limits[1])}–${f(limits[2])}`,`≥ ${f(limits[2])}`,'Sin dato'];for(let i=0;i<5;i++){const span=el('span'),sw=el('i');sw.style.background=i===4?'#8b9297':bands[i][0];span.append(sw,document.createTextNode(labels[i]));row.append(span);}keyNode.append(row);}else renderSpeedKey(limits,vs);
+      // Draw the border first in the SAME canvas as the colored segments.
+      // Independent SVG and Canvas surfaces can repaint at different zoom frames.
+      outlines.clearLayers();drawOutline(speedTrack.map(p=>p[0]),speedStrokeWeight(),true);
       let group=[],color=null;
       function flush(){if(group.length>1)L.polyline(group,{renderer:speedRenderer,pane:'speedTrackPane',color,weight:speedStrokeWeight(),opacity:1,interactive:false,smoothFactor:0,lineCap:'round',lineJoin:'round'}).addTo(speedLayer);}
-      for(let i=1;i<speedTrack.length;i++){const a=speedTrack[i-1],b=speedTrack[i];const c=speedColor(Number.isFinite(vs[i-1])&&Number.isFinite(vs[i])?(vs[i-1]+vs[i])/2:null,limits);if(c!==color){flush();group=[a[0]];color=c;}group.push(b[0]);}flush();outlines.clearLayers();drawOutline(speedTrack.map(p=>p[0]),speedStrokeWeight());tracks.eachLayer(line=>{line.setStyle({opacity:0});line.getElement()?.classList.remove('satellite-track');});keyNode.hidden=false;
+      for(let i=1;i<speedTrack.length;i++){const a=speedTrack[i-1],b=speedTrack[i];const c=speedColor(Number.isFinite(vs[i-1])&&Number.isFinite(vs[i])?(vs[i-1]+vs[i])/2:null,limits);if(c!==color){flush();group=[a[0]];color=c;}group.push(b[0]);}flush();tracks.eachLayer(line=>{line.setStyle({opacity:0});line.getElement()?.classList.remove('satellite-track');});keyNode.hidden=false;
     }
     async function fetchTrack(id,version){if(!id||speedRequest===version)return;speedRequest=version;try{const d=await getProfile(id);if(version!==drawVersion||selected!==id)return;speedTrack=d.track||[];speedTrackId=id;updateSpeedTrack();paintTelemetry();}catch(e){if(version===drawVersion)status('No se pudo cargar la velocidad: '+e.message,true);}finally{if(speedRequest===version)speedRequest=null;}}
     const grip=document.querySelector('.profile-grip'),panel=document.querySelector('.elevation-panel');
@@ -599,8 +606,6 @@
     }
 
     function emptySummary(message) {
-      $('selectedRouteDate').hidden=true;
-      $('selectedRouteDate').textContent='';
       const root = $('summary');
       root.replaceChildren();
       const box = el('div', message, 'empty-panel');
@@ -667,36 +672,21 @@
       root.replaceChildren();
 
       const card = el('div', '', 'panel-card');
-      const nameRow = el('div', '', 'name-row');
-      const nameInput = document.createElement('textarea');
-      nameInput.rows = 2;
-      nameInput.value = route.name || route.filename;
-      nameInput.maxLength = 250;
-      nameInput.setAttribute('aria-label', 'Nombre de la ruta');
-      const saveName = el('button', 'Guardar');
-      async function commitName() {
-        if (saveName.disabled) return;
-        saveName.disabled = true;
-        try { if(nameInput.value.trim()!==(route.name||route.filename))await saveRouteName(route.id,nameInput);
-          if(Bikes.has()&&bikeSelect.value!==(route.bike_id||'none')){await Bikes.assign([route.id],bikeSelect.value);await load();} }
-        catch (error) { status(error.message, true); }
-        finally { saveName.disabled = false; }
-      }
-      saveName.onclick = commitName;
-      nameInput.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
-        event.preventDefault();
-        commitName();
-      });
-      const nameActions = el('div', '', 'name-actions');
-      const bikePicker=Bikes.compactSelect(route.bike_id),bikeSelect=bikePicker.selectNode;bikePicker.wrap.hidden=!Bikes.has();
-      nameActions.append(bikePicker.wrap, saveName);
-      const routeDate=$('selectedRouteDate');
-      routeDate.textContent=route.start_time?fmtDate(route):'';
-      routeDate.hidden=!routeDate.textContent;
-      nameRow.append(nameInput, nameActions);
-      card.append(nameRow);
-      const compareButton=el("button","Comparar actividad"); compareButton.type="button"; compareButton.onclick=()=>globalThis.Ciclorutas.Comparisons.open(route.id); card.append(compareButton);
+      const bikePicker=Bikes.has()?Bikes.compactSelect(route.bike_id):null;
+      card.append(globalThis.Ciclorutas.routeHeader({
+        name:route.name||route.filename,
+        date:route.start_time?fmtDate(route):'',
+        bikePicker,
+        saveName:input=>saveRouteName(route.id,input),
+        assignBike:async value=>{
+          await Bikes.assign([route.id],value);
+          // Assignment is already committed; a subsequent refresh failure is not a failed save.
+          const item=list.find(r=>r.id===route.id);
+          if(item)item.bike_id=value==='none'?null:value;
+          route.bike_id=value==='none'?null:value;
+          if(await load())status('Bicicleta guardada.');
+        }
+      }));
 
       const metrics = el('div', '', 'metrics');
 
@@ -789,12 +779,16 @@
         }
       };
       removeRoute.type='button';
-      actions.append(addPoi, exportGpx, removeRoute);
+      const compareButton=el('button');compareButton.type='button';
+      compareButton.dataset.tooltip='Comparar actividad';compareButton.setAttribute('aria-label','Comparar actividad');
+      compareButton.append(uiIcon('compare'));
+      compareButton.onclick=()=>globalThis.Ciclorutas.Comparisons.open(route.id);
+      actions.append(addPoi, compareButton, exportGpx, removeRoute);
       card.append(actions);
 
       const annotation = document.createElement('details');
       annotation.className = 'detail-fold annotation-box';
-      annotation.open = !route.note?.trim();
+      annotation.open = false;
       const heading = document.createElement('summary');
       heading.append(el('strong', 'Anotaciones de la ruta'));
       const indicator = el('span', route.note ? 'Con notas' : 'Sin notas', 'fold-count');
@@ -822,7 +816,6 @@
       };
       read.dataset.note=route.note||'';
       noteActions.append(cancel,saveNote);form.append(noteArea,noteActions);content.append(read,edit,form);
-      if(annotation.open){form.hidden=false;read.hidden=true;edit.hidden=true;}
       annotation.append(heading,content);card.append(annotation);
 
       if(route.sources?.length>1){
@@ -1112,9 +1105,8 @@
       $('bikesToggle').disabled=trash;$('statsToggle').disabled=trash;$('importToggle').disabled=trash;
       $('all').disabled = trash;$('all').setAttribute('aria-pressed',String(all&&!heatMode&&!trash));$('trash').setAttribute('aria-pressed',String(trash));$('heatToggle').disabled=trash;$('heatToggle').setAttribute('aria-pressed',String(all&&heatMode&&!trash));
       renderList();
-      $('selectedRouteDate').hidden=true;
-      $('selectedRouteDate').textContent='';
       status('');
+      if(!all&&!trash)emptySummary('Cargando actividad…');
 
       const bounds = L.latLngBounds([]);
       if (trash) {
@@ -1147,6 +1139,7 @@
       }
       for (const route of shownRoutes) {
         if (route.error) {
+          if(!all)emptySummary('No se pudo leer esta actividad.');
           status(route.error, true);
           continue;
         }
@@ -1175,6 +1168,7 @@
           if (!all) {loadProfile(detail.id,version);renderDetails(detail);}
         } catch (error) {
           if (version !== drawVersion) return;
+          if(!all)emptySummary('No se pudo cargar esta actividad.');
           status(error.message, true);
         }
       }

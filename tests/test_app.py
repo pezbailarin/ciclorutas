@@ -84,7 +84,7 @@ class AppTests(unittest.TestCase):
 
     def test_system_api_and_cached_listing(self):
         self.assertEqual(self.client.get('/api/settings/system').status_code,200)
-        self.assertEqual(self.client.get('/api/settings/system').get_json()['version'],'3.8.0')
+        self.assertEqual(self.client.get('/api/settings/system').get_json()['version'],self.m.VERSION)
         self.assertEqual(self.client.post('/api/settings/system/photos',json={'action':'invalid'}).status_code,400)
         first=self.listing()
         with patch.object(self.m,'parse_fit',side_effect=AssertionError('Cache should be reused')):

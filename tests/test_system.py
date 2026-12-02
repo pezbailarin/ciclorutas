@@ -29,7 +29,7 @@ class SystemTests(unittest.TestCase):
         with db() as c:
             for name in ('route_summary','route_overview','cache'):c.execute('CREATE TABLE '+name+'(id TEXT)')
             c.execute('CREATE TABLE poi(id TEXT,photo TEXT)');c.execute('CREATE TABLE bikes(id TEXT,photo BLOB)');c.execute('CREATE TABLE user_settings(key TEXT,value BLOB)')
-        self.s=SystemService(self.root,db,contextlib.nullcontext,'3.8.0',logging.getLogger('test'),self.root/'backups')
+        self.s=SystemService(self.root,db,contextlib.nullcontext,'3.8.1',logging.getLogger('test'),self.root/'backups')
     def run_job(self,action):
         self.s.state={'running':True,'action':action,'phase':'analyzing'};self.s.run(action);return self.s.status()
     def add(self):

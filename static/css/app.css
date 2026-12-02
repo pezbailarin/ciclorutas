@@ -896,3 +896,24 @@ button:disabled,select:disabled,input:disabled{cursor:default}
 #importProgress{padding:10px;border:1px solid var(--line);border-radius:8px;margin:8px 0}#importProgress[hidden],#importApply[hidden],#importReview[hidden]{display:none!important}#importProgress progress{display:block;width:100%;margin:8px 0;accent-color:var(--green)}#importSummary{margin:0;line-height:1.45}#immichStatus{font-size:var(--font-small);padding:8px;border:1px solid var(--line);border-radius:6px;margin:8px 0}#immichSync.immich-warning{color:var(--danger);outline:1px solid var(--danger);outline-offset:-2px}
 
 .system-details{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0}.system-details dt{color:var(--muted)}.system-details dd{margin:0;text-align:right;overflow-wrap:anywhere}#systemProgress{width:100%;margin:12px 0;accent-color:var(--green)}
+
+/* 3.8.1 — Compact activity header and contextual actions. */
+.right #summary{margin-top:0}
+.activity-header{display:grid;gap:4px;min-width:0}
+.activity-header [hidden]{display:none!important}
+.right .activity-meta{display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0;min-height:32px}
+.right .activity-meta .detail-date{margin:0;text-align:left;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.right .activity-name{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;padding:4px 0;border:0;border-radius:4px;background:transparent;box-shadow:none;text-align:left;color:var(--text);font:inherit;line-height:1.35;font-size:15px;font-weight:700;white-space:normal}
+.activity-name-text{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.activity-name .ui-icon{width:16px;height:16px;flex:none;color:var(--muted)}
+.right .activity-name:hover{background:var(--green-soft)}
+.activity-name-form{display:grid;gap:6px;min-width:0}
+.activity-name-form textarea{min-height:60px;width:100%;min-width:0;max-width:100%;font-size:15px;font-weight:600;line-height:1.35;resize:vertical;padding:7px 9px;background:var(--surface);color:var(--text);border-color:var(--line)}
+.activity-edit-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.activity-edit-actions button{padding:5px 10px;min-height:32px}
+.activity-edit-error{color:var(--danger);font-size:var(--font-small);overflow-wrap:anywhere}
+.right .activity-header+.metrics{margin-top:8px}
+.right .route-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.right .route-actions button{min-width:0;min-height:38px;padding:6px}
+.right .annotation-box{margin-top:10px}
+@media (pointer:coarse){.right .activity-name,.right .activity-meta .route-bike-trigger{min-height:40px}.right .route-actions button{min-height:44px}.activity-edit-actions button{min-height:40px}}

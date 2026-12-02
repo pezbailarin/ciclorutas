@@ -29,11 +29,11 @@
     const menu=el('div','','route-bike-menu');menu.hidden=true;
     const paint=()=>{const b=get(selectNode.value);trigger.replaceChildren(icon(!!b),el('span','▾','route-bike-chevron'));trigger.style.color=b?.color||'var(--bike-unknown)';trigger.title=b?'Bicicleta: '+b.name:'Sin bicicleta asignada';trigger.setAttribute('aria-label',trigger.title+'; cambiar bicicleta');};
     const close=()=>{menu.hidden=true;trigger.setAttribute('aria-expanded','false');if(activeRoutePicker?.wrap===wrap)activeRoutePicker=null;};
-    const open=()=>{activeRoutePicker?.close();activeRoutePicker={wrap,close};menu.replaceChildren();for(const option of selectNode.options){const b=get(option.value),item=el('button');item.type='button';const symbol=icon(!!b);symbol.style.color=b?.color||'var(--bike-unknown)';item.append(symbol,el('span',option.text),el('span',option.value===selectNode.value?'✓':''));item.setAttribute('aria-pressed',String(option.value===selectNode.value));item.onclick=()=>{selectNode.value=option.value;paint();close();trigger.focus();};menu.append(item);}menu.hidden=false;trigger.setAttribute('aria-expanded','true');};
+    const open=()=>{activeRoutePicker?.close();activeRoutePicker={wrap,close};menu.replaceChildren();for(const option of selectNode.options){const b=get(option.value),item=el('button');item.type='button';const symbol=icon(!!b);symbol.style.color=b?.color||'var(--bike-unknown)';item.append(symbol,el('span',option.text),el('span',option.value===selectNode.value?'✓':''));item.setAttribute('aria-pressed',String(option.value===selectNode.value));item.onclick=()=>{const changed=selectNode.value!==option.value;selectNode.value=option.value;paint();close();trigger.focus();if(changed)selectNode.dispatchEvent(new Event('change',{bubbles:true}));};menu.append(item);}menu.hidden=false;trigger.setAttribute('aria-expanded','true');};
     trigger.onclick=()=>menu.hidden?open():close();
     wrap.addEventListener('focusout',e=>{if(!wrap.contains(e.relatedTarget))close();});
     wrap.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.stopPropagation();close();trigger.focus();}});
-    wrap.append(selectNode,trigger,menu);paint();return {wrap,selectNode};
+    wrap.append(selectNode,trigger,menu);paint();return {wrap,selectNode,setValue:v=>{selectNode.value=v;paint();},setDisabled:v=>{trigger.disabled=v;if(v)close();}};
   }
   async function assign(ids,value){await api('/api/route-bikes',json('PUT',{ids,bike_id:value==='none'||value==='auto'?null:value,auto:value==='auto'}));}
   function button(text,fn){const b=el('button',text);b.type='button';b.onclick=async()=>{try{await fn();}catch(e){$('bikeError').textContent=e.message;}};return b;}

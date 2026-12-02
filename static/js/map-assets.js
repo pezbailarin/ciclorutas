@@ -44,6 +44,100 @@
         }
         return vectorAssets;
     }
+    // Keep Leaflet authoritative. The upstream adapter can leave callbacks
+    // queued after removal, and an exception in a Leaflet zoom listener stops
+    // subsequent listeners (including the route SVG renderer).
+    function createSafeVectorLayer(L, options, reportFailure) {
+        const layer = L.maplibreGL(options);
+        const add = layer.onAdd, remove = layer.onRemove;
+        let active = false, failure = null, failed = false;
+        let frame = null, animated = false, size = null, camera = null;
+        function fail(error) {
+            failure = error;
+            if (failed) return;
+            failed = true;
+            Promise.resolve().then(() => { if (active) reportFailure?.(error); });
+        }
+        function ready() { return active && !failed && layer._map && layer._glMap; }
+        function cancelFrame() {
+            if (frame !== null) L.Util.cancelAnimFrame(frame);
+            frame = null;
+        }
+        function sync() {
+            if (!ready() || animated) return;
+            try {
+                const next = layer._map.getSize();
+                // The WebGL canvas must not be resized on every camera event.
+                if (!size || size.x !== next.x || size.y !== next.y) {
+                    layer._resizeContainer();
+                    layer._glMap.resize();
+                    size = {x:next.x,y:next.y};
+                }
+                layer._update();
+            } catch (error) { fail(error); }
+        }
+        function queueSync() {
+            if (!ready() || animated || frame !== null) return;
+            frame = L.Util.requestAnimFrame(() => { frame = null; sync(); });
+        }
+        function flush() { cancelFrame(); sync(); }
+        layer._transformGL = function(gl) {
+            if (!ready() || !gl) return;
+            const center = this._map.getCenter(), zoom = this._map.getZoom()-1;
+            if (camera && camera.lat === center.lat && camera.lng === center.lng && camera.zoom === zoom) return;
+            gl.jumpTo({center:[center.lng,center.lat],zoom});
+            camera = {lat:center.lat,lng:center.lng,zoom};
+        };
+        function animateZoom(event) {
+            if (!ready()) return;
+            cancelFrame();
+            animated = true;
+            try { layer._animateZoom(event); } catch (error) { fail(error); }
+        }
+        function finishZoom() {
+            cancelFrame();
+            if (!ready()) return;
+            try {
+                if (animated) L.DomUtil.setTransform(layer._glMap._actualCanvas, null, 1);
+                animated = false;
+                sync();
+            } catch (error) { fail(error); }
+        }
+        // Use the adapter's CSS canvas animation with Leaflet's own zoom
+        // lifecycle. Do not use its deferred transition callback: it can run
+        // after the layer was removed. Pinch zoom uses ordinary camera updates.
+        layer.getEvents = () => ({move:queueSync, moveend:flush, zoom:queueSync,
+            zoomanim:animateZoom, zoomend:finishZoom, resize:flush});
+        layer._transitionEnd = function() {};
+        layer.onAdd = function(map) {
+            active = true; failed = false; failure = null;
+            animated = false; size = null; camera = null;
+            try {
+                add.call(this,map);
+                if (ready()) {
+                    const initial = map.getSize();
+                    size = {x:initial.x,y:initial.y};
+                    // A vector layer can finish loading during a Leaflet zoom.
+                    if (map._animatingZoom && Number.isFinite(map._animateToZoom) && map._animateToCenter)
+                        animateZoom({zoom:map._animateToZoom,center:map._animateToCenter});
+                }
+            } catch (error) { fail(error); }
+        };
+        layer.onRemove = function(map) {
+            active = false; animated = false; cancelFrame();
+            try {
+                if (this._glMap && this._container?.parentNode) remove.call(this,map);
+            } catch (error) { console.warn('Retirada de mapa vectorial:',error); }
+            finally {
+                if (map._proxy) L.DomEvent.off(map._proxy,L.DomUtil.TRANSITION_END,this._transitionEnd,this);
+                if (this._glMap) { try { this._glMap.remove(); } catch (_) {} }
+                this._glMap = null;
+                this._container?.remove();
+            }
+        };
+        layer.getLoadFailure = () => failure;
+        return layer;
+    }
     // Handle actual wheel events rather than assuming a desktop pointer. Some
     // Android desktop modes emit the older mousewheel event instead.
     function installMapWheel(map) {
@@ -91,5 +185,5 @@
     if(cartoKey)for(const [name,style] of [['CARTO Voyager','voyager'],['CARTO Positron','light_all'],['CARTO Dark Matter','dark_all']])baseMaps[name]=L.tileLayer('https://basemaps.cartocdn.com/rastertiles/'+style+'/{z}/{x}/{y}.png?key='+encodeURIComponent(cartoKey),{maxZoom:19,attribution:osm+' · © <a href="https://carto.com/attributions">CARTO</a>'});
     return baseMaps;
     }
-    Object.assign(namespace, { loadVectorAssets, installMapWheel, createRasterMaps });
+    Object.assign(namespace, { loadVectorAssets, createSafeVectorLayer, installMapWheel, createRasterMaps });
 })(globalThis.Ciclorutas ||= {});
