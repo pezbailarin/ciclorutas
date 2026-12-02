@@ -1,5 +1,5 @@
     const { uiPaths, uiIcon, $, el, askConfirm, loadVectorAssets, api, fmtDate, formatDateES, ridingTime, formatDistanceKm, formatDistanceKmInt, formatSimple, formatSpeed, formatDuration, compactTime, routeComparator, decodeProfile, windDir, weatherNum, weatherIcon, windArrow, installTooltips } = globalThis.Ciclorutas;
-    const Bikes=globalThis.Ciclorutas.Bikes;
+    const Bikes=globalThis.Ciclorutas.Bikes, History=globalThis.Ciclorutas.History;
     const map = L.map('map');
     globalThis.Ciclorutas.installMapWheel(map);
     const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -110,6 +110,7 @@
     const directions = L.layerGroup().addTo(map);
 
     let list = [];
+    let recordInterval=null, recordLayer=null;
     let points = [];
     let selected = '';
     globalThis.Ciclorutas.currentComparisonActivity = () => !all && !trash ? selected : null;
@@ -273,6 +274,20 @@
       for(let a=0;a<n;a+=step){const b=Math.min(n,a+step);ids.add(a);ids.add(b-1);for(const k of [1,3,5,6,7]){let lo=-1,hi=-1;for(let i=a;i<b;i++){const v=k===3?smoothProfile[i]:profile[i][k];if(!Number.isFinite(v)){if(i===a||Number.isFinite(k===3?smoothProfile[i-1]:profile[i-1][k]))ids.add(i);continue;}if(i>a&&!Number.isFinite(k===3?smoothProfile[i-1]:profile[i-1][k]))ids.add(i);const at=j=>k===3?smoothProfile[j]:profile[j][k];if(lo<0||v<at(lo))lo=i;if(hi<0||v>at(hi))hi=i;}if(lo>=0)ids.add(lo);if(hi>=0)ids.add(hi);}}
       const indices=[...ids].sort((a,b)=>a-b);plotCache={profile,step,indices};return indices;
     }
+    function clearRecordHighlight(){if(recordLayer){map.removeLayer(recordLayer);recordLayer=null;}recordInterval=null;}
+    async function openRecord(id,interval){
+      clearRecordHighlight();if(!list.some(r=>r.id===id))return;
+      $('bikeFilter').value='';$('filterYear').value='';$('filterMonth').value='';$('search').value='';calendarDay=null;calendarMonthFilter=false;selected=id;all=false;heatMode=false;if(mobile.matches)showView('map');
+      await draw();const version=drawVersion;if(!interval||!Number.isFinite(interval.epoch)||selected!==id)return;
+      const a=interval.epoch+interval.start_t,b=interval.epoch+interval.end_t;
+      const decoded=await getProfile(id);if(version!==drawVersion||selected!==id)return;
+      const timed=decoded.track.filter(p=>Number.isFinite(p[2]));
+      function pointAt(t){for(let i=0;i<timed.length;i++){const p=timed[i];if(p[2]===t)return p[0];if(i&&timed[i-1][2]<t&&t<p[2]){const q=timed[i-1],f=(t-q[2])/(p[2]-q[2]);return [q[0][0]+f*(p[0][0]-q[0][0]),q[0][1]+f*((p[0][1]-q[0][1]+540)%360-180)];}}return null;}
+      const coords=[pointAt(a),...timed.filter(p=>p[2]>a&&p[2]<b).map(p=>p[0]),pointAt(b)].filter(Boolean);
+      if(coords.length>1){recordLayer=L.polyline(coords,{pane:'profileCursorPane',renderer:profileRenderer,color:'#e4a126',weight:7,opacity:.9,interactive:false}).addTo(map);map.fitBounds(recordLayer.getBounds(),{padding:[24,24]});}
+      recordInterval={a,b};paintProfile();
+    }
+    function openRecordGroup(ids){const root=$('recordReaderContent');root.replaceChildren();$('recordReaderTitle').textContent='Actividades del récord';for(const r of list.filter(r=>ids.includes(r.id))){const b=el('button',(r.name||r.filename)+' · '+fmtDate(r),'history-badge-detail');b.type='button';b.onclick=()=>{$('recordReader').close();openRecord(r.id).catch(e=>status(e.message,true));};root.append(b);}$('recordReader').showModal();}
     function paintProfile(){
       const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
       const dpr=window.devicePixelRatio||1;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
@@ -283,6 +298,7 @@
       const maxD=profile[profile.length-1][0]||1;const plot=plotIndices(r-l);
       let lo=Infinity,hi=-Infinity;for(const p of profile){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1]);}if(hi-lo<10){const mid=(hi+lo)/2;lo=mid-5;hi=mid+5;}
       const x=d=>l+d/maxD*(r-l),y=a=>b-(a-lo)/(hi-lo)*(b-t);
+      if(recordInterval){const timed=profile.filter(p=>Number.isFinite(p[4])&&Number.isFinite(p[0]));const distAt=ts=>{for(let i=0;i<timed.length;i++){const p=timed[i];if(p[4]===ts)return p[0];if(i&&timed[i-1][4]<ts&&ts<p[4]){const q=timed[i-1];return q[0]+(p[0]-q[0])*(ts-q[4])/(p[4]-q[4]);}}return null;};const start=distAt(recordInterval.a),end=distAt(recordInterval.b);if(Number.isFinite(start)&&Number.isFinite(end)&&end>=start){ctx.fillStyle='rgba(228,161,38,.22)';ctx.fillRect(x(start),t,Math.max(2,x(end)-x(start)),b-t);}}
       ctx.strokeStyle=ink('--line');ctx.lineWidth=1;for(let i=0;i<=3;i++){const a=lo+(hi-lo)*i/3,yy=y(a);ctx.beginPath();ctx.moveTo(l,yy);ctx.lineTo(r,yy);ctx.stroke();ctx.fillText(Math.round(a)+' m',2,yy+3);}
       for(let i=0;i<=4;i++){const d=maxD*i/4;ctx.textAlign=i===4?'right':i===0?'left':'center';ctx.fillText((d/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+' km',x(d),h-4);}ctx.textAlign='left';
       ctx.beginPath();ctx.moveTo(x(profile[0][0]),b);for(const i of plot){const p=profile[i];ctx.lineTo(x(p[0]),y(p[1]));}ctx.lineTo(x(profile.at(-1)[0]),b);ctx.closePath();const fill=ctx.createLinearGradient(0,t,0,b);fill.addColorStop(0,ink('--profile-fill'));fill.addColorStop(1,'transparent');ctx.fillStyle=fill;ctx.fill();ctx.beginPath();plot.forEach((j,i)=>{const p=profile[j];i?ctx.lineTo(x(p[0]),y(p[1])):ctx.moveTo(x(p[0]),y(p[1]));});ctx.strokeStyle=ink('--profile-alt');ctx.lineWidth=1.6;ctx.stroke();
@@ -378,9 +394,9 @@
       const data=[...bins.values()].map(b=>({...b,value:statSum(b.rows,key)}));const max=Math.max(1,...data.map(b=>b.value??0));
       for(const b of data){const row=el('div','','stats-row'),value=b.value===null?'—':statMetrics[key][2](b.value),bar=el('div','','stats-bar'),fill=el('div','','stats-fill');fill.style.width=(100*(b.value??0)/max)+'%';bar.append(fill);bar.setAttribute('aria-hidden','true');row.append(el('span',b.label,'stats-period'),bar,el('strong',value,'stats-value'));chart.append(row);}
     }
-    $('statsToggle').onclick=()=>{if(trash)return;const years=[...new Set(statRows().map(r=>new Date(r.start_time).getFullYear()))].sort((a,b)=>b-a);const current=$('statsYear').value;$('statsYear').replaceChildren(...(years.length?years:[new Date().getFullYear()]).map(y=>new Option(y,y)));if([...$('statsYear').options].some(o=>o.value===current))$('statsYear').value=current;renderStats();$('statsDialog').showModal();};
+    $('statsToggle').onclick=()=>{if(trash)return;const years=[...new Set(statRows().map(r=>new Date(r.start_time).getFullYear()))].sort((a,b)=>b-a);const current=$('statsYear').value;$('statsYear').replaceChildren(...(years.length?years:[new Date().getFullYear()]).map(y=>new Option(y,y)));if([...$('statsYear').options].some(o=>o.value===current))$('statsYear').value=current;renderStats();$('statsDialog').showModal();History.open();};
     for(const id of ['statsPeriod','statsYear','statsMetric'])$(id).onchange=renderStats;
-    $('statsBike').onchange=()=>{const years=[...new Set(statRows().map(r=>new Date(r.start_time).getFullYear()))].sort((a,b)=>b-a);const prev=$('statsYear').value;$('statsYear').replaceChildren(...(years.length?years:[new Date().getFullYear()]).map(y=>new Option(y,y)));if([...$('statsYear').options].some(o=>o.value===prev))$('statsYear').value=prev;renderStats();};
+    $('statsBike').onchange=()=>{const years=[...new Set(statRows().map(r=>new Date(r.start_time).getFullYear()))].sort((a,b)=>b-a);const prev=$('statsYear').value;$('statsYear').replaceChildren(...(years.length?years:[new Date().getFullYear()]).map(y=>new Option(y,y)));if([...$('statsYear').options].some(o=>o.value===prev))$('statsYear').value=prev;renderStats();History.render();};
     function renderTotals() {
       const root = $('totals');
       root.replaceChildren();
@@ -443,6 +459,17 @@
     document.addEventListener('keydown', e => { if(e.key === 'Escape') hideNoteTooltip(); });
     function searchText(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
     function filteredRoutes(){const query=searchText($('search').value.trim());return periodRoutes().filter(r=>searchText([r.name,r.filename,fmtDate(r),r.note,r.poi_search].join(' ')).includes(query)).sort(routeComparator($('sort').value));}
+    function syncRouteTrophy(wrapper,route){
+      const button=wrapper.querySelector('.routeitem');if(!button)return;
+      let trophy=wrapper.querySelector('.record-badge');const records=!trash?History.badges(route.id):[];
+      if(!records.length){trophy?.remove();button.classList.remove('has-record-badge');button.style.removeProperty('--record-indent');return;}
+      if(!trophy){trophy=el('button','🏆','record-badge');trophy.type='button';wrapper.append(trophy);}
+      const right=10+(button.classList.contains('unpersonalized')?22:0)+(button.classList.contains('has-poi-flags')?26:0)+(button.classList.contains('with-note')?30:0);
+      trophy.style.right=right+'px';button.classList.add('has-record-badge');button.style.setProperty('--record-indent',(right+25)+'px');
+      trophy.dataset.tooltip=records.map(r=>r.label+' · '+r.display).join(' · ');
+      trophy.setAttribute('aria-label','Récords personales: '+records.length);trophy.onclick=()=>History.showBadge(route.id);
+    }
+    function updateRecordBadges(){const byId=new Map(list.map(r=>[r.id,r]));for(const wrapper of $('routes').querySelectorAll('.route-card')){const route=byId.get(wrapper.dataset.routeId);if(route)syncRouteTrophy(wrapper,route);}}
     function renderList() {
       hideNoteTooltip();
       syncFilterSummary();
@@ -510,6 +537,8 @@
           };
           wrapper.append(read);
         }
+        wrapper.dataset.routeId=route.id;
+        syncRouteTrophy(wrapper,route);
         if (trash) {
           const actions = el('div','','trash-actions');
           const restore = el('button','Recuperar');
@@ -997,6 +1026,7 @@
         } else if (!periodRoutes().some(route => route.id === selected)) {
           selected = [...periodRoutes()].sort(routeComparator('date:desc'))[0]?.id || '';
         }
+        if(!trash)History.scan(list);else History.cancel();
         await draw();
         return true;
       } catch (error) {
@@ -1008,6 +1038,7 @@
     }
 
     async function draw() {
+      clearRecordHighlight();
       stopRouteTouch();if(moveSession)finishMove(false,false);poiEntries=[];
       const version = ++drawVersion;clearWeather();
       if(!trash)try{localStorage.setItem('ciclorutas.selection',JSON.stringify({id:selected,all,heat:all&&heatMode}));localStorage.setItem('ciclorutas.period',JSON.stringify({year:$('filterYear').value,month:$('filterMonth').value,day:calendarDay,calendar:calendarMonthFilter}));}catch(_){}
@@ -1187,6 +1218,7 @@
       }finally{importState(false);globalThis.Ciclorutas.Duplicates.refreshCount();}
     };
     globalThis.Ciclorutas.Duplicates.init({reload:()=>load(true)});
+    History.init({renderSummary:renderStats,badgesChanged:()=>{if(!trash)updateRecordBadges();},open:(id,interval)=>openRecord(id,interval).catch(e=>status(e.message,true)),openGroup:openRecordGroup});
     Bikes.init({routes:()=>trash?[]:list,filtered:()=>trash?[]:filteredRoutes(),reload:()=>load(),error:e=>status(e,true)});
     $('bikeFilter').onchange=()=>{if(!all&&!periodRoutes().some(r=>r.id===selected))selected=periodRoutes()[0]?.id||'';draw().catch(e=>status(e.message,true));};
     $('refresh').onclick = () => load(true);

@@ -25,11 +25,12 @@ from fit_data import read_fit_messages
 import bikes
 import duplicates
 import comparisons
+import records
 from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.6.0.5'
+VERSION = '3.6.2'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -641,6 +642,7 @@ def clear_activity_caches(conn,rid):
     for table in ('route_summary','route_overview','route_weather','activity_fingerprints','comparison_geometry'):
         conn.execute(f'DELETE FROM {table} WHERE id=?',(rid,))
     conn.execute('DELETE FROM cache WHERE id IN (?,?)',(rid,'elevation:'+rid))
+    conn.execute('DELETE FROM cache WHERE id=?',('records:'+rid,))
     conn.execute('DELETE FROM immich_scans WHERE route=?',(rid,))
 
 
@@ -984,6 +986,42 @@ def comparison_similar(rid):
     return jsonify(matches=matches,skipped=skipped,processed=len(batch),next_after=batch[-1] if len(batch)<len(candidates) else None)
 
 
+_records_lock=threading.Lock()
+
+@app.get('/api/records')
+def personal_records():
+    # One cold activity per request, or up to twenty cached activities.
+    # This avoids blocking a worker for a whole historical scan on a Pi.
+    files=all_route_files()
+    after=request.args.get('after','')
+    ids=sorted(rid for rid in files if rid>after)
+    processed=[]; output={}; errors=[]
+    with _records_lock:
+        for rid in ids[:20]:
+            cold=False
+            try:
+                path=files[rid]; stamp=records.VERSION+activity_stamp(rid,path); key='records:'+rid
+                with db() as conn:
+                    cached=conn.execute('SELECT payload FROM cache WHERE id=? AND stamp=?',(key,stamp)).fetchone()
+                if cached: result=json.loads(cached[0])
+                else:
+                    cold=True
+                    messages,provenance=activity_messages(rid,path)
+                    primary=next((p for i,p in group_paths(rid,path) if i==provenance.get('primary')),path)
+                    result=records.calculate(messages,provenance,primary.suffix.lower())
+                    # Reject results if the input changed during computation.
+                    if records.VERSION+activity_stamp(rid,path)!=stamp: raise ValueError('Actividad modificada durante el cálculo')
+                    with db() as conn:
+                        if not conn.execute('SELECT 1 FROM purged_routes WHERE id=?',(rid,)).fetchone():
+                            conn.execute('INSERT OR REPLACE INTO cache VALUES (?,?,?)',(key,stamp,json.dumps(result,allow_nan=False)))
+                output[rid]=result
+            except Exception as exc:
+                log_fit_error(rid,exc); errors.append(rid)
+            processed.append(rid)
+            if cold: break
+    return jsonify(results=output,errors=errors,processed=len(processed),next_after=processed[-1] if len(processed)<len(ids) else None)
+
+
 @app.get('/api/comparisons/<rid>/profile')
 def comparison_profile(rid):
     path=all_route_files().get(rid)
@@ -1130,6 +1168,7 @@ def purge_route(route_id):
         for table in ('route_names', 'route_notes', 'personalized_routes', 'route_bikes', 'route_added'):
             conn.execute(f'DELETE FROM {table} WHERE id=?', (route_id,))
         conn.execute('DELETE FROM cache WHERE id IN (?,?)', (route_id, 'elevation:'+route_id))
+        conn.execute('DELETE FROM cache WHERE id=?',('records:'+route_id,))
         for table in ('route_summary','route_overview','route_weather','comparison_geometry'):
             conn.execute(f'DELETE FROM {table} WHERE id=?',(route_id,))
         conn.execute('DELETE FROM immich_scans WHERE route=?', (route_id,))

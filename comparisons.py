@@ -99,7 +99,7 @@ def similarity(a,b):
 FIELDS={'speed':('enhanced_speed','speed'), 'altitude':('enhanced_altitude','altitude'), 'heart_rate':('heart_rate',), 'cadence':('cadence',), 'power':('power',), 'temperature':('temperature',)}
 
 
-def profile(messages,source_format,provenance):
+def profile(messages,source_format,provenance,thin=True):
     rows=[]; previous=None; distance=0.; start=None; active=0.; running=None; event_seen=False; last_t=None; broken=True
     events=[(epoch(r.get('timestamp')),r.get('event_type')) for k,r in messages if k=='event' and r.get('event')=='timer' and epoch(r.get('timestamp')) is not None]
     events.sort(key=lambda e:e[0]); ei=0
@@ -136,8 +136,9 @@ def profile(messages,source_format,provenance):
                 if key in provenance and provenance[key]!=provenance.get('primary'): origin='fuente fusionada / mixta'
                 origins[key]=origin
         rows.append(dict(d=round(distance,2) if coord else None,t=round(t-start,2) if t is not None and start is not None else None,active=round(active,2) if event_seen and t is not None else None,coord=coord,gap=bool(gap),map_gap=bool(map_gap),paused=running is False,values=values,origins=origins))
+        if not thin: rows[-1]['segment_start']=bool(r.get('segment_start'))
     # Bound client payload; never bridge missing channels, gaps or pauses when thinning.
-    if len(rows)>6000:
+    if thin and len(rows)>6000:
         step=math.ceil(len(rows)/6000); reduced=[]
         for i in range(0,len(rows),step):
             block=rows[i:i+step]; row=block[0].copy(); row['values']=row['values'].copy(); row['origins']=row['origins'].copy()

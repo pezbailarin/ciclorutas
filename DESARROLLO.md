@@ -9,6 +9,8 @@ La interfaz conserva Leaflet y los recursos locales verificados. Los scripts cl�
 - `profile-data.js`: decodificación del perfil compacto.
 - `weather-view.js`: presentación meteorológica.
 - `tooltips.js`: tooltips delegados.
+- `history.js`: récords, evolución mensual, clasificaciones, filtros e indicadores.
+- `records.py`: intervalos GPS sobre los registros originales y velocidad máxima corroborada. Utiliza la tabla `cache` con clave `records:<id>` y sello de actividad; se invalida con fusiones, separación y borrado. La API calcula como máximo una actividad sin caché por petición.
 
 `app.py` conserva las rutas Flask, SQLite y los servicios. `fit_data.py` comparte los campos FIT usados por resumen, perfil, GPX y meteorología, con una caché de un archivo y límite de 30.000 mensajes retenidos; no sustituye las cachés persistentes. Las lecturas intercaladas de distintos FIT pueden provocar nuevas decodificaciones. Los FIT grandes no se retienen. 
 

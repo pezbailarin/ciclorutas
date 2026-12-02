@@ -112,9 +112,15 @@
   </dialog>
   <dialog id="statsDialog" aria-labelledby="statsTitle">
     <div class="stats-head"><h2 id="statsTitle">Estadísticas</h2><form method="dialog"><button autofocus aria-label="Cerrar estadísticas">×</button></form></div>
-    <div class="stats-controls"><label>Periodo<select id="statsPeriod"><option value="week">Semanas</option><option value="month" selected>Meses</option><option value="year">Años</option></select></label><label id="statsYearLabel">Año<select id="statsYear"></select></label><label>Métrica<select id="statsMetric"><option value="distance">Distancia</option><option value="time">Tiempo activo</option><option value="ascent">Desnivel positivo</option><option value="count">Salidas</option></select></label><label hidden>Bicicleta<select id="statsBike"></select></label></div>
+    <nav class="history-tabs" aria-label="Secciones de estadísticas"><button type="button" data-history-tab="summary" aria-pressed="true">Resumen</button><button type="button" data-history-tab="records" aria-pressed="false">Récords</button><button type="button" data-history-tab="evolution" aria-pressed="false">Evolución</button><button type="button" data-history-tab="ranking" aria-pressed="false">Clasificaciones</button></nav>
+    <div class="history-common"><label hidden>Bicicleta<select id="statsBike"></select></label><label id="historyPeriodLabel" hidden>Periodo<select id="historyPeriod"><option value="">Histórico completo</option><option value="12m">Últimos 12 meses</option><option value="30d">Últimos 30 días</option></select></label><label id="historyMinLabel" hidden>Distancia mínima<select id="historyMin"><option value="0">Todas</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="40">40 km</option></select></label><label id="historyAscentLabel" hidden>Desnivel máximo<select id="historyAscent"><option value="">Sin límite</option><option value="100">100 m</option><option value="200">200 m</option><option value="500">500 m</option></select></label></div>
+    <section id="historySummary">
+    <div class="stats-controls"><label>Periodo<select id="statsPeriod"><option value="week">Semanas</option><option value="month" selected>Meses</option><option value="year">Años</option></select></label><label id="statsYearLabel">Año<select id="statsYear"></select></label><label>Métrica<select id="statsMetric"><option value="distance">Distancia</option><option value="time">Tiempo activo</option><option value="ascent">Desnivel positivo</option><option value="count">Salidas</option></select></label></div>
     <div id="statsTotals" class="stats-totals"></div><p id="statsScope" class="muted tiny"></p><div id="statsChart" class="stats-chart"></div>
+    </section>
+    <section id="historyDetail" hidden><div class="history-tools"><label id="historyClockLabel">Tiempo<select id="historyClock"><option value="active">Activo (eventos FIT)</option><option value="total">Total</option></select></label><label id="historySpeedMinLabel">Mínimo para récord de velocidad media<select id="historySpeedMin"><option value="10">10 km</option><option value="5">5 km</option><option value="20">20 km</option><option value="30">30 km</option></select></label><label id="historyMetricLabel" hidden>Magnitud<select id="historyMetric"></select></label><label id="historySortLabel" hidden>Orden<select id="historySort"><option value="desc">De mayor a menor</option><option value="asc">De menor a mayor</option></select></label></div><p id="historyStatus" class="muted tiny" aria-live="polite"></p><div id="historyContent"></div></section>
   </dialog>
+  <dialog id="recordReader" aria-labelledby="recordReaderTitle"><h3 id="recordReaderTitle">Récords personales</h3><div id="recordReaderContent"></div><form method="dialog"><button autofocus>Cerrar</button></form></dialog>
   <dialog id="photoViewer" aria-labelledby="photoViewerTitle">
     <div class="photo-viewer-bar"><h3 id="photoViewerTitle"></h3><div class="photo-viewer-actions"><a id="photoViewerLink" target="_blank" rel="noopener noreferrer">Abrir en pestaña</a><form method="dialog"><button autofocus aria-label="Cerrar fotografía">Cerrar</button></form></div></div>
     <img id="photoViewerImage" alt="">
@@ -191,7 +197,7 @@
         <div class="cmp-results" data-view="summary">
           <div class="cmp-main"><section class="cmp-map-panel"><div id="cmpMap"></div></section>
           <section class="cmp-chart-panel"><div class="cmp-controls"><label>Magnitud<select id="cmpMetric"><option value="speed">Velocidad</option><option value="heart_rate">Frecuencia cardíaca</option><option value="cadence">Cadencia</option><option value="altitude">Altitud</option><option value="power">Potencia</option><option value="temperature">Temperatura</option></select></label><label>Eje horizontal<select id="cmpAxis"><option value="d">Distancia GPS</option><option value="t">Tiempo desde primer registro</option><option value="active">Tiempo activo (eventos FIT)</option></select></label></div><canvas id="cmpChart" aria-label="Gráfica comparativa"></canvas><input id="cmpCursor" type="range" min="0" max="1000" value="0" aria-label="Posición en gráfica"><div id="cmpValues" aria-live="polite"></div><p class="cmp-note">Las curvas se comparan por distancia o tiempo propios; no representan todavía posiciones geográficas equivalentes. Los huecos indican pausas o datos ausentes.</p></section>
-          </div><section class="cmp-summary-panel"><h3>Resumen</h3><label><input id="cmpDiff" type="checkbox" checked> Diferencias respecto a la referencia</label><div id="cmpSummary"></div></section>
+          </div><section class="cmp-summary-panel"><h3>Resumen</h3><label><input id="cmpDiff" type="checkbox" checked> Diferencias respecto a la referencia</label><label><input id="cmpHistory" type="checkbox"> Media histórica de recorridos similares</label><label id="cmpHistoryCountLabel" hidden>Actividades anteriores<select id="cmpHistoryCount"><option value="5">Últimas 5</option><option value="10" selected>Últimas 10</option><option value="20">Últimas 20</option><option value="all">Todas</option></select></label><div id="cmpSummary"></div></section>
         </div>
       </section>
     </div>
@@ -207,6 +213,7 @@
   <script src="{{ url_for('static', filename='js/bikes.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/duplicates.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/comparisons.js', v=version) }}"></script>
+  <script src="{{ url_for('static', filename='js/history.js', v=version) }}"></script>
   <script src="{{ url_for('static', filename='js/app.js', v=version) }}"></script>
 </body>
 </html>

@@ -57,6 +57,18 @@ En el calendario, los días con actividad llevan el color de la bicicleta; cuand
 En Detalles, los iconos permiten añadir un POI, exportar GPX y enviar la ruta a la papelera (con confirmación). El aspa junto al filtro de fecha permite quitarlo sin modificar el filtro de bicicleta. Los controles del perfil permiten mostrar u ocultar los sensores; la curva de velocidad se suaviza únicamente para la representación gráfica.
 
 
+## Estadísticas y récords (3.6.2)
+
+El botón de estadísticas abre una vista a pantalla completa con cuatro pestañas: Resumen (las estadísticas anteriores), Récords, Evolución y Clasificaciones. Las nuevas vistas permiten filtrar por bicicleta, periodo, distancia mínima y desnivel máximo. En Récords, el mínimo para velocidad media es de 10 km por defecto y se puede modificar.
+
+Los récords de distancia dentro de una salida se buscan en todos los intervalos consecutivos, no solo desde la salida. Se calculan con los puntos GPS originales y límites interpolados; los huecos no verificables se excluyen. Tiempo activo requiere eventos del temporizador FIT; para otras actividades se puede consultar el tiempo total cuando hay marcas temporales válidas. Las pausas verificadas se incluyen en el total y se excluyen del activo. La velocidad máxima corroborada usa el menor valor de pares contiguos compatibles de velocidad registrada, con límite de 100 km/h. Un dato no disponible no equivale a cero.
+
+La copa del listado indica récords globales vigentes (con mínimo de 10 km para velocidad media). Mantén el puntero encima para ver el tooltip o pulsa para abrir los detalles. Una única copa ocupa una posición propia junto al resto de indicadores. Los filtros de Estadísticas no cambian las copas. Las marcas de intervalos y velocidad máxima no generan copa hasta terminar el análisis sin errores. Al abrir un récord de intervalo, se resalta el tramo en el mapa y en el perfil si se dispone de las marcas temporales y altitud necesarias. El listado de un récord acumulado permite abrir cada actividad.
+
+La primera carga de un historial calcula los intervalos por lotes; las siguientes reutilizan la caché. Los errores de lectura se indican en la pantalla y las marcas analizadas parcialmente son provisionales. Para reintentar, usa Actualizar en la vista principal. No se modifican los archivos originales. Las medias mensuales son de resúmenes de actividad; para velocidad y sensores se ponderan por tiempo activo si está disponible para todos los resúmenes válidos, sin afirmar cobertura completa de sensores.
+
+En Comparar, activa Media histórica para consultar las últimas 5, 10, 20 o todas las actividades anteriores con similitud aproximada de al menos 80 % en ambos sentidos de cobertura, dirección de circulación igual y no ambigua y filtro de bicicleta seleccionado. Se muestran medias aritméticas y número de datos por magnitud; no se añade una cuarta actividad al mapa ni una curva de alineación geográfica.
+
 ## Comparar actividades (3.6.0)
 
 Abre **Comparar actividades** en el menú, o pulsa **Comparar actividad** en una ficha. Selecciona hasta tres salidas. La primera será la referencia; puedes cambiarla desde las etiquetas superiores. La búsqueda se inicia automáticamente y muestra coincidencias aproximadas, con filtros para mismo sentido, inverso y bicicletas. Puedes volver a Todas las actividades y elegir cualquier salida, aunque no coincida. Los porcentajes corresponden a la cobertura de la referencia y de la candidata, respectivamente. Los recorridos de ida y vuelta pueden tener sentido ambiguo.

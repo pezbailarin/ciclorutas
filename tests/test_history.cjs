@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict');
+for(const name of ['ui','format','history'])require('../static/js/'+name+'.js');
+const H=globalThis.Ciclorutas.History;
+const rows=[{id:'a',start_time:'2025-01-01T12:00:00Z',total_distance:12000,avg_speed:6,total_timer_time:2000,total_ascent:50},{id:'b',start_time:'2025-01-02T12:00:00Z',total_distance:30000,avg_speed:5,total_timer_time:6000,total_ascent:200},{id:'c',start_time:'2025-01-04T12:00:00Z',total_distance:100,avg_speed:30,total_timer_time:5}];
+assert.equal(H.recordsFor(rows).find(r=>r.key==='avg_speed').id,'a');
+assert.equal(H.recordsFor(rows).find(r=>r.key==='total_distance').id,'b');
+assert.equal(H.recordsFor(rows).find(r=>r.key==='total_ascent').id,'b');
+assert.equal(H.mean(rows.slice(0,2),'avg_speed').v,5.25);
+assert.equal(H.mean([{id:'a'}],'avg_speed'),null);
+assert.equal(H.mean([{id:'a',avg_heart_rate:130},{id:'b',avg_heart_rate:150}],'avg_heart_rate').v,140);
+const a=H.accumulated(rows);
+assert.equal(a.find(r=>r.label==='Días consecutivos con actividad').display,'2');
+assert.equal(a.find(r=>r.label==='Mayor distancia por mes').ids.length,3);
+console.log('Pruebas de récords, medias y acumulados: OK');

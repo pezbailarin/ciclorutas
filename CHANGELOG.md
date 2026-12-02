@@ -1,3 +1,13 @@
+# 3.6.2
+
+- Estadísticas a pantalla completa con Resumen, Récords, Evolución y Clasificaciones; filtros por bicicleta, periodo, distancia y desnivel en las vistas nuevas.
+- Récords de actividades completas y acumulados; mejores intervalos consecutivos de 1, 5, 10, 20, 30, 40, 50, 75 y 100 km por distancia GPS. Tiempo activo solamente cuando hay eventos de temporizador verificables; tiempo total alternativo. Límites interpolados, sin unir huecos de registro no verificables. Velocidad máxima corroborada por muestras contiguas (hasta 100 km/h); no se aceptan picos aislados ni velocidades calculadas por GPS para ese récord.
+- Una copa por actividad con récord global vigente, con tooltip y diálogo de detalle, colocada en el espacio de indicadores sin aumentar la altura de la tarjeta. Los récords por bicicleta o periodo se consultan en Estadísticas.
+- Pulsar un récord abre su actividad; los intervalos se resaltan en el mapa y, si hay perfil temporal y altimétrico suficiente, en la gráfica. Los acumulados abren el listado de las actividades correspondientes.
+- Evolución mensual con datos ausentes diferenciados y clasificación ascendente/descendente; media histórica opcional en el resumen de comparación, basada en actividades anteriores similares y filtro de bicicleta. No es una alineación geográfica de tramos.
+- Caché de récords en la tabla de caché existente, vinculada a las fuentes y versión de cálculo. Análisis paginado de una actividad sin caché por petición; sin cambios de esquema ni en el sistema de respaldo ni en los datos demo. Versión interna corregida a 3.6.2.
+- La 3.6.1 (alineación geográfica avanzada) queda aplazada. Las pruebas Docker/Flask/FIT y visuales completas deben validarse en el entorno de destino.
+
 # 3.6.0.5
 
 - Comparador de escritorio: mapa y gráfica comparten la altura disponible; resumen con desplazamiento independiente. En ventanas bajas se conserva el desplazamiento vertical. Móvil sin cambios.

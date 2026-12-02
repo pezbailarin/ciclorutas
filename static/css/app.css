@@ -788,3 +788,21 @@ button:disabled,select:disabled,input:disabled{cursor:default}
 .duplicate-table th,.duplicate-table td{text-align:left;vertical-align:top;padding:6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .duplicate-table th:first-child{width:26%}.duplicate-table tr:not(:first-child) th{font-weight:500}
 @media(max-width:600px){#duplicatesDialog{width:calc(100% - 12px);max-height:calc(100dvh - 12px);padding:10px}.duplicate-card{padding:9px}.duplicate-table{font-size:12px}.duplicate-table td,.duplicate-table th{padding:4px}}
+
+/* 3.6.2: statistics full screen and compact, independent trophy indicator. */
+#statsDialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:clamp(12px,2vw,28px);box-sizing:border-box;overflow:auto}
+#statsDialog .stats-head{position:sticky;top:0;background:var(--panel);z-index:3;padding:6px 0}
+.history-tabs,.history-common,.history-tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:end}
+.history-tabs button{flex:1;min-width:0;padding:8px 4px;white-space:nowrap;font-size:clamp(11px,2.7vw,14px)}
+.history-tabs button[aria-pressed=true]{border-color:var(--green);color:var(--green);font-weight:700;background:var(--green-soft)}
+.history-common label,.history-tools label{flex:1;min-width:130px;max-width:330px;margin:0}.history-common select,.history-tools select{width:100%;margin-top:4px}
+#statsDialog [hidden]{display:none!important}.history-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:8px 0 22px}
+.history-record{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:5px;padding:12px;min-width:0;white-space:normal;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.history-record strong{font-size:clamp(20px,3vw,30px);color:var(--text);font-variant-numeric:tabular-nums}.history-record small{color:var(--muted);overflow-wrap:anywhere}.history-record:hover{border-color:var(--green)}
+.history-table-wrap{overflow:auto}.history-ranking{width:100%;border-collapse:collapse;font-size:13px}.history-ranking th,.history-ranking td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left}.history-ranking th:last-child,.history-ranking td:last-child{text-align:right;white-space:nowrap}.history-ranking button{background:transparent;border:0;text-align:left;padding:3px;color:var(--green)}
+.history-bar-row{display:grid;grid-template-columns:72px minmax(30px,1fr) minmax(72px,auto) 42px;gap:7px;align-items:center;width:100%;border:0;background:transparent;padding:7px 0;text-align:left}.history-bar-row strong{text-align:right}.history-bar{display:block;background:var(--line);height:12px;border-radius:4px;overflow:hidden}.history-bar>span{display:block;background:var(--green);height:100%}.history-overall{font-size:17px;font-weight:600}
+.route-card>.record-badge{position:absolute;top:8px;z-index:3;width:22px;height:22px;min-height:0;padding:0;display:grid;place-items:center;border:0;background:transparent;font-size:14px;line-height:1;border-radius:50%}.route-card>.record-badge:hover,.route-card>.record-badge:focus-visible{background:var(--green-soft)}
+.left .routeitem.has-record-badge .route-date{padding-right:var(--record-indent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.history-badge-detail{display:block;text-align:left;width:100%;margin:5px 0;white-space:normal}#recordReader{width:min(450px,94vw);max-height:85dvh;overflow:auto}
+@media(max-width:600px){.history-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.history-record{padding:9px}.history-common label,.history-tools label{min-width:110px}.history-ranking{font-size:11px}}
+.history-evolution-svg{display:block;width:100%;max-width:1000px;height:auto;margin:12px auto 16px}.record-badge[data-tooltip]{touch-action:manipulation}

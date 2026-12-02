@@ -87,10 +87,24 @@ class AppTests(unittest.TestCase):
         self.assertEqual(c.delete(self.url).status_code,200)
         self.assertEqual(c.get('/api/comparisons/'+self.rid+'/profile').status_code,404)
 
+    def test_records_api_cache_and_visibility(self):
+        c=self.client
+        response=c.get('/api/records');self.assertEqual(response.status_code,200)
+        payload=response.get_json();self.assertIn(self.rid,payload['results']);self.assertEqual(payload['errors'],[])
+        self.assertEqual(payload['results'][self.rid]['origins']['total_distance'],'registrado (sesión FIT)')
+        self.assertIsNone(payload['next_after'])
+        with patch.object(self.m.records,'calculate',side_effect=AssertionError('No debe recalcular')):
+            self.assertEqual(c.get('/api/records').get_json()['results'],payload['results'])
+        self.assertEqual(c.delete(self.url).status_code,200)
+        self.assertNotIn(self.rid,c.get('/api/records').get_json()['results'])
+        self.assertEqual(c.post(self.url+'/restore').status_code,200)
+        self.assertIn(self.rid,c.get('/api/records').get_json()['results'])
+
     def test_auth_csrf_and_demo_isolation(self):
         self.m.app.config['TEST_AUTH_BYPASS']=False
         c=self.client
         self.assertEqual(c.get('/api/routes').status_code,401)
+        self.assertEqual(c.get('/api/records').status_code,401)
         self.assertEqual(c.get('/api/gpx/'+self.rid).status_code,401)
         self.assertEqual(c.get('/api/comparisons/'+self.rid+'/profile').status_code,401)
         c.get('/login')

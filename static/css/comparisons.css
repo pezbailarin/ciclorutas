@@ -19,3 +19,4 @@
   .cmp-chart-panel .cmp-note{margin:4px 0 0;font-size:11px}
   .cmp-summary-panel{position:static;max-height:none;min-height:0;overflow:auto}
 }
+#compareDialog #cmpHistoryCountLabel[hidden]{display:none!important}
