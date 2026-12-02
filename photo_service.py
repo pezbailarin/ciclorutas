@@ -20,8 +20,16 @@ def jpeg(stream, size, quality, max_bytes=MAX_UPLOAD_IMAGE_BYTES):
         clean = Image.new('RGB', rgb.size)
         clean.paste(rgb)
         out = io.BytesIO()
-        clean.save(out, format='JPEG', quality=quality)
-        return out.getvalue()
+        # Bound stored size independently of input size, including noisy photos.
+        while True:
+            for q in range(min(85, quality), 44, -10):
+                out.seek(0); out.truncate()
+                clean.save(out, format='JPEG', quality=q, optimize=True)
+                if out.tell() <= 500 * 1024:
+                    return out.getvalue()
+            if out.tell() <= 1024 * 1024:
+                return out.getvalue()
+            clean.thumbnail((max(1, int(clean.width * .75)), max(1, int(clean.height * .75))))
 
 
 def atomic_write(path, data):

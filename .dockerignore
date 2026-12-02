@@ -33,3 +33,7 @@ data-backup-*/
 !onelap_service.py
 !activity_storage.py
 !LICENSE-onelap.txt
+
+!performance.py
+
+!system_service.py

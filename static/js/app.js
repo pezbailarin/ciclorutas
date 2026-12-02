@@ -101,13 +101,25 @@
     const heatPane=map.createPane('routeHeatPane');heatPane.style.zIndex='395';heatPane.style.pointerEvents='none';
     const heatLayer=L.layerGroup().addTo(map),heatRenderer=L.canvas({pane:'routeHeatPane',padding:0.2});
     let heatMode=false;
-    let overviewCells=null;
+    const Heat=Ciclorutas.Heatmap;
+    let overviewPaths=null,heatData=null,heatRequestedSize=null;
+    let heatStatsScope=false;
+    let heatOpacity=Heat.opacity(readMapPref('ciclorutas.heat.opacity'));
     function drawHeat(){
-      heatLayer.clearLayers();const cells=new Map(),size=100,proj=L.CRS.EPSG3857;
-      if(overviewCells){for(const routeCells of overviewCells)for(const [x,y] of routeCells){const k=x+','+y;cells.set(k,(cells.get(k)||0)+1);}}else tracks.eachLayer(line=>{const seen=new Set();for(const pos of line.getLatLngs()){const p=proj.project(pos);const x=Math.floor(p.x/size),y=Math.floor(p.y/size);seen.add(x+','+y);}for(const k of seen)cells.set(k,(cells.get(k)||0)+1);});
-      let max=1;for(const n of cells.values())max=Math.max(max,n);
-      for(const [k,n] of cells){const [x,y]=k.split(',').map(Number);const sw=proj.unproject(L.point(x*size,y*size)),ne=proj.unproject(L.point((x+1)*size,(y+1)*size));const t=max===1?0:(n-1)/(max-1);const color=`hsl(${Math.round(210*(1-t))},90%,48%)`;L.rectangle([sw,ne],{renderer:heatRenderer,pane:'routeHeatPane',stroke:false,fillColor:color,fillOpacity:.48+.36*t,interactive:false}).addTo(heatLayer);}
-      return max;
+      if(!all||!heatMode||trash||!overviewPaths)return;
+      const zoom=map.getZoom(),size=Heat.lineResolution(zoom),weight=Heat.lineWeight(zoom);
+      if(heatData&&heatRequestedSize===size){heatLayer.eachLayer(layer=>layer.setStyle({weight:weight+(layer.options.heatHalo?3:0)}));heatKey.hidden=false;return;}
+      heatRequestedSize=size;heatData=Heat.lines(overviewPaths,size);
+      heatLayer.clearLayers();heatPane.style.opacity=String(heatOpacity/100);
+      const groups=[...heatData.groups].sort((a,b)=>a[0]-b[0]);
+      // A subtle halo under the narrow, continuous GPS lines; opacity is applied
+      // to the pane as a whole so repeated passages do not darken it arbitrarily.
+      for(const [bucket,paths] of groups)L.polyline(paths,{renderer:heatRenderer,pane:'routeHeatPane',color:Heat.color(bucket+1,12),weight:weight+3,opacity:0.18,heatHalo:true,interactive:false,smoothFactor:0,lineCap:'round',lineJoin:'round'}).addTo(heatLayer);
+      for(const [bucket,paths] of groups)L.polyline(paths,{renderer:heatRenderer,pane:'routeHeatPane',color:Heat.color(bucket+1,12),weight,opacity:1,interactive:false,smoothFactor:0,lineCap:'round',lineJoin:'round'}).addTo(heatLayer);
+      const fmt=n=>n.toLocaleString('es-ES');
+      heatInfo.textContent=heatData.max?`${fmt(heatData.activities)} actividades · ${heatData.max===1?'1':'1–'+fmt(heatData.max)} por zona de paso`:'Sin recorridos GPS para estos filtros';
+      heatInfo.title=`Frecuencia aproximada de actividades próximas; índice de ${fmt(Math.round(heatData.size))} m proyectados`;
+      heatGradient.hidden=heatData.max<=1;heatScopeCheck.checked=heatStatsScope;heatKey.hidden=false;
     }
     const markers = L.layerGroup().addTo(map);
     const directions = L.layerGroup().addTo(map);
@@ -214,12 +226,22 @@
       syncSpeedMenu();fitButton=el('button','Encuadrar');fitButton.type='button';fitButton.title='Volver a encuadrar la ruta completa';fitButton.onclick=()=>{if(routeBounds?.isValid())map.fitBounds(routeBounds,{padding:[24,24]});};box.append(fitButton,mapPicker.onAdd());L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);return box;};toolControl.addTo(map);
     const keyControl=L.control({position:'bottomright'});let keyNode;
     keyControl.onAdd=()=>{keyNode=L.DomUtil.create('div','speed-key');keyNode.textContent='Velocidad · km/h';const row=el('div');for(const [color,label] of [...bands,['#8b9297','Sin dato']]){const span=el('span');const i=el('i');i.style.background=color;span.append(i,document.createTextNode(label));row.append(span);}keyNode.append(row);keyNode.hidden=true;return keyNode;};keyControl.addTo(map);
-    const heatControl=L.control({position:'bottomright'});let heatKey;heatControl.onAdd=()=>{heatKey=L.DomUtil.create('div','speed-key');heatKey.hidden=true;return heatKey;};heatControl.addTo(map);
+    const heatControl=L.control({position:'bottomright'});let heatKey,heatInfo,heatGradient,heatScopeCheck;
+    heatControl.onAdd=()=>{
+      heatKey=L.DomUtil.create('div','speed-key heat-key');heatKey.hidden=true;
+      heatInfo=el('span');heatGradient=el('div','','heat-gradient');heatGradient.append(el('span','Menos'),el('i'),el('span','Más'));
+      const label=el('label','Opacidad ','heat-opacity'),slider=document.createElement('input'),value=el('output',heatOpacity+' %');slider.type='range';slider.min=10;slider.max=100;slider.step=5;slider.value=heatOpacity;slider.setAttribute('aria-label','Opacidad del mapa de calor');
+      slider.oninput=()=>{heatOpacity=Heat.opacity(slider.value);value.textContent=heatOpacity+' %';heatPane.style.opacity=String(heatOpacity/100);writeMapPref('ciclorutas.heat.opacity',String(heatOpacity));};label.append(slider,value);
+      const scope=el('label','','heat-scope');heatScopeCheck=document.createElement('input');heatScopeCheck.type='checkbox';heatScopeCheck.onchange=()=>{heatStatsScope=heatScopeCheck.checked;draw().catch(e=>status(e.message,true));};scope.append(heatScopeCheck,document.createTextNode(' Usar filtros de Estadísticas'));
+      heatKey.append(heatInfo,heatGradient,label,scope);L.DomEvent.disableClickPropagation(heatKey);L.DomEvent.disableScrollPropagation(heatKey);return heatKey;
+    };heatControl.addTo(map);
+    map.on('zoomend',drawHeat);
     function updateSpeedTrack(){
       const enabled=colorBySpeed&&!all&&!trash&&!!selected;modeButton.disabled=trash||(all?(heatMode||!Bikes.has()):!selected);modeButton.setAttribute('aria-pressed',String(enabled||(all&&!heatMode&&bikeMapColor&&!trash)));fitButton.disabled=!routeBounds?.isValid();syncSpeedMenu();if(modeButton.disabled){speedMenu.hidden=true;modeButton.setAttribute('aria-expanded','false');}
-      speedLayer.clearLayers();outlines.clearLayers();keyNode.hidden=true;tracks.eachLayer(line=>{applyTrackStyle(line);drawOutline(line.getLatLngs(),routeStyle().weight);});
-      heatLayer.clearLayers();heatKey.hidden=true;
-      if(all&&heatMode&&!trash){outlines.clearLayers();tracks.eachLayer(line=>line.setStyle({opacity:0}));const max=drawHeat();heatKey.textContent='Frecuencia de paso · 1–'+max+' rutas por celda · azul → rojo';heatKey.hidden=false;return;}
+      speedLayer.clearLayers();outlines.clearLayers();keyNode.hidden=true;
+      if(all&&heatMode&&!trash){tracks.eachLayer(line=>line.setStyle({opacity:0}));drawHeat();return;}
+      heatLayer.clearLayers();heatKey.hidden=true;heatData=null;heatRequestedSize=null;
+      tracks.eachLayer(line=>{applyTrackStyle(line);drawOutline(line.getLatLngs(),routeStyle().weight);});
       drawKmMarks();
       if(!enabled&&!kmMarks)return;
       if(all||trash||!selected)return;
@@ -391,12 +413,15 @@
       for(const [label,v,fmt,n,method] of items){const box=el('div','','stats-secondary-item');box.append(el('small',label),el('strong',v==null?'—':fmt(v)));if(n<rows.length||method&&v!=null)box.append(el('small',`${n}/${rows.length} con dato${method&&v!=null?' · '+method:''}`));secondary.append(box);}
       $('statsScope').textContent=r.invalid?'Intervalo de fechas inválido.':`${rows.length} actividades · ${statMetrics[key][0]}${compare?' · comparación con '+formatDateES(r.prev.a)+' – '+formatDateES(new Date(r.prev.b-1)):''} · resúmenes de actividad; cobertura por salida`;
       const chart=$('statsChart');chart.replaceChildren();if(!rows.length&&!prior.length){chart.append(el('div','No hay salidas en este periodo.','list-empty'));return;}
-      const bins=S.bins(rows,mode,r),old=compare?S.bins(prior,mode,r.prev):[];let acc=0,oldAcc=0,missing=false,oldMissing=false;
-      const data=bins.map((b,i)=>{const v=statValue(b.rows,key).v,p=old[i]?statValue(old[i].rows,key).v:null;if(cumulative){if(v===null)missing=true;else acc+=v;if(p===null)oldMissing=true;else oldAcc+=p;}return {...b,v:cumulative?(missing?null:acc):v,p:cumulative?(oldMissing?null:oldAcc):p};});
+      const bins=S.bins(rows,mode,r),old=compare?S.bins(prior,mode,r.prev):[];let acc=0,oldAcc=0,known=0,oldKnown=0,missing=false,oldMissing=false;
+      const data=bins.map((b,i)=>{const x=statValue(b.rows,key),y=old[i]?statValue(old[i].rows,key):null,v=x.v,p=y?.v??null;let partial=x.n<b.rows.length,priorPartial=!!y&&y.n<old[i].rows.length;if(cumulative){missing=missing||partial;oldMissing=oldMissing||priorPartial;acc+=v??0;oldAcc+=p??0;known+=x.n;oldKnown+=y?.n??0;partial=missing;priorPartial=oldMissing;}return {...b,v:cumulative?(missing&&!known?null:acc):v,p:cumulative&&y?(oldMissing&&!oldKnown?null:oldAcc):p,partial,priorPartial};});
       const max=data.reduce((m,b)=>Math.max(m,b.v??0,b.p??0),1),fmt=statMetrics[key][2];
+      if(data.some(b=>b.partial||b.priorPartial))chart.append(el('p','≥ indica un mínimo conocido: faltan datos en alguna actividad.','muted tiny'));
       if(compare)chart.append(el('p','Verde: periodo seleccionado · gris: anterior (intervalos por orden; semanas parciales pueden diferir).','muted tiny'));
-      for(const b of data){const row=el('button','','stats-row stats-interactive');row.type='button';row.disabled=!b.rows.length;const label=S.periodLabel(b.k,mode);const bars=el('div');for(const [v,cls] of [[b.v,''],...(compare?[[b.p,'stats-previous']]:[])]){const bar=el('div','','stats-bar'),fill=el('div','','stats-fill '+cls);fill.style.width=100*(v??0)/max+'%';bar.append(fill);bars.append(bar);}row.append(el('span',label,'stats-period'),bars,el('strong',(b.v===null?'—':fmt(b.v))+(compare?' / '+(b.p===null?'—':fmt(b.p)):''),'stats-value'));row.onclick=()=>{$('statsDialog').close();openRecordGroup(b.rows.map(x=>x.id),'Actividades del periodo');};chart.append(row);}
+      for(const b of data){const row=el('button','','stats-row stats-interactive');row.type='button';row.disabled=!b.rows.length;const label=S.periodLabel(b.k,mode);const bars=el('div');for(const [v,cls] of [[b.v,''],...(compare?[[b.p,'stats-previous']]:[])]){const bar=el('div','','stats-bar'),fill=el('div','','stats-fill '+cls);fill.style.width=100*(v??0)/max+'%';bar.append(fill);bars.append(bar);}row.append(el('span',label,'stats-period'),bars,el('strong',(b.v===null?'—':(b.partial?'≥ ':'')+fmt(b.v))+(compare?' / '+(b.p===null?'—':(b.priorPartial?'≥ ':'')+fmt(b.p)):''),'stats-value'));row.onclick=()=>{$('statsDialog').close();openRecordGroup(b.rows.map(x=>x.id),'Actividades del periodo');};chart.append(row);}
     }
+    $('statsHeat').onclick=()=>{heatStatsScope=true;all=true;heatMode=true;$('statsDialog').close();if(mobile.matches)showView('map');};
+    $('statsDialog').addEventListener('close',()=>{if(all&&heatMode&&!trash&&heatStatsScope)draw().catch(e=>status(e.message,true));});
     $('statsToggle').onclick=()=>{if(trash)return;$('statsDialog').showModal();History.open();};
     for(const id of ['statsPeriod','statsMetric','statsCompare','statsCumulative'])$(id).onchange=renderStats;
     $('statsBike').onchange=()=>History.refreshFilters();
@@ -408,13 +433,13 @@
         return;
       }
       root.style.display = 'grid';
-      const period=periodRoutes(); const totalRoutes = period.length;
-      const totalMeters = period.reduce((sum, route) => sum + (route.total_distance || 0), 0);
-      const totalSeconds = period.reduce((sum, route) => sum + (ridingTime(route) || 0), 0);
+      const period=S.validRows(periodRoutes()); const totalRoutes = period.length;
+      const distance=S.sum(period,'total_distance'),time=S.sum(period,'total_timer_time');
+      const totalMeters=distance.v,totalSeconds=time.v;
       const chips = [
         ['Rutas', String(totalRoutes),'routes'],
-        ['Distancia', period.some(r=>Number.isFinite(r.total_distance))?formatDistanceKmInt(totalMeters):'—', ''],
-        ['Tiempo', period.some(r=>Number.isFinite(ridingTime(r)))?formatDuration(totalSeconds, false).replace(' min',' m'):'—', '']
+        ['Distancia', distance.n?formatDistanceKmInt(totalMeters):'—', ''],
+        ['Tiempo', time.n?formatDuration(totalSeconds, false).replace(' min',' m'):'—', '']
       ];
       for (const [label, value, extra] of chips) {
         const item = el('div', '', 'total-chip ' + extra);
@@ -461,6 +486,7 @@
     window.addEventListener('resize', hideNoteTooltip);
     document.addEventListener('keydown', e => { if(e.key === 'Escape') hideNoteTooltip(); });
     function searchText(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+    function heatRoutes(){return heatStatsScope?S.selection(list).rows:filteredRoutes();}
     function filteredRoutes(){const query=searchText($('search').value.trim());return periodRoutes().filter(r=>searchText([r.name,r.filename,fmtDate(r),r.note,r.poi_search].join(' ')).includes(query)).sort(routeComparator($('sort').value));}
     function syncRouteTrophy(wrapper,route){
       const button=wrapper.querySelector('.routeitem');if(!button)return;
@@ -895,26 +921,45 @@
     for(const field of ['lat','lon'])$('form').elements[field].addEventListener('input',e=>{delete e.target.dataset.precise;delete e.target.dataset.display;});
 
     for(const kind of ['auto',...Object.keys(poiTypes)]){const b=el('button');b.type='button';b.dataset.kind=kind;if(kind==='auto'){b.append(el('span','?','poi-type-question'),document.createTextNode('Automático'));}else b.append(poiTypeIcon(kind),document.createTextNode(poiTypes[kind][0]));b.onclick=()=>{$('form').elements.category.value=kind;updatePoiType();setPoiTypeMenu(false);$('poiTypeToggle').focus();};$('poiTypeMenu').append(b);}
-    let poiEntries=[];
+    let poiEntries=[], poiExpanded=false;
     function renderPoiMarkers(){
-      markers.clearLayers();if(!all&&!otherPois){for(const entry of poiEntries)entry.marker.addTo(markers);return;}
-      const groups=new Map();for(const entry of poiEntries){const p=map.project(entry.marker.getLatLng(),map.getZoom());const k=Math.floor(p.x/48)+':'+Math.floor(p.y/48);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(entry);}
-      for(const group of groups.values()){
+      markers.clearLayers();
+      poiExpanded=false;
+      const groups=[];
+      // Distance in screen pixels, independent of arbitrary grid boundaries.
+      for(const entry of poiEntries){
+        const p=map.project(entry.marker.getLatLng(),map.getZoom());
+        const group=groups.find(g=>g.p.distanceTo(p)<40);
+        if(group)group.entries.push(entry);else groups.push({p,entries:[entry]});
+      }
+      for(const {entries:group} of groups){
         if(group.length===1){group[0].marker.addTo(markers);continue;}
         const bounds=L.latLngBounds(group.map(e=>e.marker.getLatLng()));
-        const cluster=L.marker(bounds.getCenter(),{title:group.length+' puntos de interés',icon:L.divIcon({className:'poi-cluster',html:String(group.length),iconSize:[34,34],iconAnchor:[17,17]})}).addTo(markers);
-        const menu=el('div','','poi-cluster-menu');menu.append(el('strong',group.length+' puntos de interés'));
-        for(const entry of group){const b=el('button',entry.point.name||'POI');b.type='button';b.prepend(poiTypeIcon(effectivePoiType(entry.point)));b.onclick=()=>{map.closePopup();entry.marker.getPopup().setLatLng(entry.marker.getLatLng()).openOn(map);};menu.append(b);}
-        cluster.on('click',()=>{if(map.getZoom()<17 && bounds.getNorthEast().distanceTo(bounds.getSouthWest())>8){map.fitBounds(bounds,{padding:[65,65],maxZoom:17});}else L.popup({className:'poi-map-popup',maxWidth:260}).setLatLng(cluster.getLatLng()).setContent(menu).openOn(map);});
+        const center=bounds.getCenter();
+        const cluster=L.marker(center,{title:group.length+' puntos de interés',icon:L.divIcon({className:'poi-cluster',html:String(group.length),iconSize:[34,34],iconAnchor:[17,17]})}).addTo(markers);
+        cluster.on('click',()=>{
+          if(map.getZoom()<17 && bounds.getNorthEast().distanceTo(bounds.getSouthWest())>8){map.fitBounds(bounds,{padding:[65,65],maxZoom:17});return;}
+          poiExpanded=true;
+          markers.removeLayer(cluster);
+          const origin=map.latLngToLayerPoint(center), radius=Math.max(42,group.length*7);
+          group.forEach((entry,i)=>{
+            const angle=2*Math.PI*i/group.length-Math.PI/2;
+            const pos=map.layerPointToLatLng(origin.add(L.point(radius*Math.cos(angle),radius*Math.sin(angle))));
+            L.polyline([entry.marker.getLatLng(),pos],{color:'#888',weight:1.5,interactive:false}).addTo(markers);
+            const proxy=L.marker(pos,{icon:entry.marker.options.icon,title:entry.marker.options.title}).addTo(markers);
+            proxy.on('click',()=>entry.marker.getPopup().setLatLng(pos).openOn(map));
+          });
+        });
       }
     }
-    map.on('zoomend',()=>{if(all||otherPois)renderPoiMarkers();});
+    map.on('zoomend',renderPoiMarkers);
+    map.on('click',()=>{if(poiExpanded)renderPoiMarkers();});
     function renderPois() {
       markers.clearLayers();poiEntries=[];
       const container = $('pois');
       container.replaceChildren();
       const section=$('poiSection');section.hidden=trash||(!all&&!selected);const sectionKey=trash?'trash':all?'all':selected||'';if(section.dataset.route!==sectionKey){section.open=false;section.dataset.route=sectionKey;}
-      const visibleIds=new Set(periodRoutes().map(r=>r.id));
+      const visibleIds=new Set((all&&heatMode?heatRoutes():periodRoutes()).map(r=>r.id));
       otherPoiCheck.disabled=all||trash||!selected;
       const validIds=new Set(list.filter(r=>Bikes.match(r,$('bikeFilter').value)).map(r=>r.id));
       const visible = trash?[]:points.filter(point => all ? visibleIds.has(point.route) : point.route === selected || (otherPois&&selected&&validIds.has(point.route)));
@@ -1047,7 +1092,15 @@
       const version = ++drawVersion;clearWeather();
       if(!trash)try{localStorage.setItem('ciclorutas.selection',JSON.stringify({id:selected,all,heat:all&&heatMode}));localStorage.setItem('ciclorutas.period',JSON.stringify({year:$('filterYear').value,month:$('filterMonth').value,day:calendarDay,calendar:calendarMonthFilter}));}catch(_){}
       kmLayer.clearLayers();map.closePopup();
-      overviewCells=null;
+      overviewPaths=null;heatData=null;heatRequestedSize=null;
+      const heatActive=all&&heatMode&&!trash;
+      main.classList.toggle('heat-active',heatActive);
+      const heightSwitch=document.querySelector('.desktop-layout [data-panel="elevation"]');
+      heightSwitch.disabled=heatActive;
+      heightSwitch.setAttribute('aria-checked',String(!heatActive&&!main.classList.contains('hide-elevation')));
+      document.querySelector('.mobile-nav [data-view="elevation"]').disabled=heatActive;
+      if(heatActive&&main.dataset.view==='elevation')showView('map');
+      map.invalidateSize({pan:false});
       resetProfile(all ? "Selecciona una sola ruta para ver su perfil" : trash ? "Papelera" : "Selecciona una ruta");
       pendingBounds = null;routeBounds=null;speedTrack=[];speedTrackId="";speedRequest=null;speedLayer.clearLayers();keyNode.hidden=true;fitButton.disabled=true;modeButton.disabled=true;
       tracks.clearLayers();outlines.clearLayers();heatLayer.clearLayers();heatKey.hidden=true;
@@ -1072,11 +1125,12 @@
       }
 
       if (all) {
-        emptySummary('Vista conjunta de todas las rutas. Pulsa una línea del mapa o una ruta del listado para volver al detalle de una sola salida.');
+        emptySummary(heatMode?(heatStatsScope?'Mapa de calor con los filtros de Estadísticas (independientes del listado). ':'Mapa de calor con los filtros del listado. ')+'El color indica la frecuencia aproximada de actividades próximas al trazado. Pulsa una ruta del listado para abrirla.':'Vista conjunta de todas las rutas. Pulsa una línea del mapa o una ruta del listado para volver al detalle de una sola salida.');
       }
 
-      const shownRoutes = all ? periodRoutes() : list.filter(route => route.id === selected);
+      const shownRoutes = all ? (heatMode?heatRoutes():periodRoutes()) : list.filter(route => route.id === selected);
       if (!shownRoutes.length) {
+        if(all&&heatMode){overviewPaths=[];drawHeat();}
         emptySummary('No hay rutas disponibles.');
         points = [];
         renderPois();
@@ -1085,10 +1139,10 @@
 
       let batch=null;
       if(all){
-        const result=await api('/api/tracks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:shownRoutes.filter(r=>!r.error).map(r=>r.id),heat:heatMode})});
+        const result=await api('/api/tracks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:shownRoutes.filter(r=>!r.error).map(r=>r.id),heat:false})});
         if(version!==drawVersion)return;
         batch=new Map(result.tracks.map(r=>[r.id,r]));
-        if(heatMode)overviewCells=result.tracks.map(r=>r.cells||[]);
+        if(heatMode)overviewPaths=result.tracks.map(r=>r.points||[]);
         if(result.errors.length)status('No se pudieron leer '+result.errors.length+' rutas.',true);
       }
       for (const route of shownRoutes) {
@@ -1102,6 +1156,7 @@
           if (version !== drawVersion) return;
           if (detail.points.length) {
             if (!all) directionPoints.push(detail.points);
+            if(all&&heatMode){bounds.extend(L.latLngBounds(detail.points));continue;}
             const line = L.polyline(detail.points, {...routeStyle(),bubblingMouseEvents:false,bikeId:route.bike_id}).addTo(tracks);
             if(!all){line.on('mousemove',e=>hoverFromMap(e.latlng));line.on('mouseout',()=>{hoverPos=null;profileHover=null;clearProfileMarker();paintProfile();});line.on('contextmenu',e=>{if(!all&&!trash){L.DomEvent.preventDefault(e.originalEvent);poiMenu(e.latlng);}});}
             bounds.extend(line.getBounds());
@@ -1160,7 +1215,8 @@
       if(!['ArrowLeft','ArrowRight'].includes(e.key)||trash||moveSession||e.target.closest?.('input,textarea,select,button,[contenteditable],#map'))return;
       const rows=filteredRoutes();if(!rows.length)return;const i=rows.findIndex(r=>r.id===selected);const next=i<0||all?0:i+(e.key==='ArrowRight'?1:-1);if(next<0||next>=rows.length)return;e.preventDefault();selected=rows[next].id;all=false;draw().catch(err=>status(err.message,true));
     });
-    $('search').oninput = renderList;
+    let heatSearchTimer;
+    $('search').oninput = ()=>{renderList();clearTimeout(heatSearchTimer);if(all&&heatMode&&!trash&&!heatStatsScope)heatSearchTimer=setTimeout(()=>{if(all&&heatMode&&!trash&&!heatStatsScope)draw().catch(e=>status(e.message,true));},350);};
     $('sort').onchange = () => {
       try { localStorage.setItem('ciclorutas.sort', $('sort').value); } catch (_) {}
       renderList();
@@ -1173,53 +1229,38 @@
     $('heatToggle').onclick=()=>{heatMode=!(all&&heatMode);all=true;if(mobile.matches)showView('map');draw().catch(e=>status(e.message,true));};
     $('all').onclick = () => { heatMode=false;all = !all; if (mobile.matches) showView('map'); draw().catch(error => status(error.message, true)); };
     const importDialog=$('importDialog'),importInput=$('importFiles'),importApply=$('importApply'),importResults=$('importResults');
-    let importFiles=[],importBusy=false;
-    function importState(busy){importBusy=busy;importInput.disabled=busy;$('importBike').disabled=busy;$('importCancel').disabled=busy;importApply.disabled=busy||!importFiles.length;}
+    let importFiles=[],importBusy=false,importBatch=null;
+    function importState(busy){importBusy=busy;importInput.disabled=busy;$('importBike').disabled=busy;$('importCancel').disabled=busy;importApply.disabled=busy||!importFiles.length;$('importReview').disabled=busy;}
     async function sendImport(file,preview){const data=new FormData();data.append('file',file);if(preview)data.append('preview','1');else data.append('bike_id',$('importBike').value||'auto');return api('/api/import',{method:'POST',body:data});}
-    function importMessage(row,file,message,kind=''){
-      row.textContent=file.name+' · '+message;row.className=kind?'import-'+kind:'';
-    }
-    function updateImportButton(){importApply.textContent=importFiles.length===1?'Importar 1 actividad':`Importar ${importFiles.length} actividades`;}
+    function importMessage(row,file,message,kind=''){row.textContent=file.name+' · '+message;row.className=kind?'import-'+kind:'';}
+    function importProgress(title,done,total,message){$('importProgress').hidden=false;$('importHeadline').textContent=title;$('importMeter').max=Math.max(1,total);$('importMeter').value=done;$('importSummary').textContent=message;}
+    function updateImportButton(retry=false){importApply.hidden=!importFiles.length;importApply.textContent=(retry?'Reintentar ':'Importar ')+importFiles.length+(importFiles.length===1?' actividad':' actividades');}
     async function inspectImports(files){
-      if(importBusy)return;
-      importFiles=[];importResults.replaceChildren();importState(true);
+      if(importBusy||!files.length)return;
+      importBatch={total:files.length,imported:0,duplicates:0,invalid:0,failed:0,matches:0};importFiles=[];importResults.replaceChildren();$('importReview').hidden=true;importState(true);importApply.hidden=false;
+      let done=0;
       for(const file of files){
+        importProgress(`Comprobando archivo ${done+1} de ${files.length}…`,done,files.length,'Todavía no se están guardando actividades.');
         const row=el('div',file.name+' · comprobando…');importResults.append(row);
-        try{
-          const r=await sendImport(file,true);
-          if(r.status==='duplicate')importMessage(row,file,'Duplicado','warning');
-          else if(r.status==='ready'){
-            importMessage(row,file,(r.matches?'Posible duplicado · ':'Preparado')+(Number.isFinite(r.distance)?' · '+formatDistanceKm(r.distance):'')+(Number.isFinite(r.duration)?' · '+formatDuration(r.duration,false):''));
-            importFiles.push({file,row});
-          }else importMessage(row,file,'Archivo inválido o no se pudo cargar','error');
-        }catch(e){importMessage(row,file,e.message||'Archivo inválido o no se pudo cargar','error');}
+        try{const r=await sendImport(file,true);if(r.status==='duplicate'){importBatch.duplicates++;importMessage(row,file,'Duplicado exacto · omitido','warning');}else if(r.status==='ready'){importMessage(row,file,(r.matches?'Posible duplicado · ':'Preparado')+(Number.isFinite(r.distance)?' · '+formatDistanceKm(r.distance):'')+(Number.isFinite(r.duration)?' · '+formatDuration(r.duration,false):''));importFiles.push({file,row});}else throw new Error('Archivo inválido o no se pudo cargar');}catch(e){importBatch.invalid++;importMessage(row,file,e.message||'Archivo inválido o no se pudo cargar','error');}done++;
       }
+      importProgress('Comprobación finalizada',done,files.length,`${importFiles.length} preparados · ${importBatch.duplicates} duplicados · ${importBatch.invalid} errores. `+(importFiles.length?'Pulsa Importar para guardar las actividades.':'No hay archivos preparados. Puedes cerrar la ventana.'));
       importState(false);updateImportButton();
     }
-    $('importToggle').onclick=()=>{importFiles=[];importInput.value='';importResults.replaceChildren();importApply.textContent='Importar';importState(false);importDialog.showModal();};
-    $('importCancel').onclick=()=>importDialog.close();importDialog.addEventListener('cancel',e=>{if(importBusy)e.preventDefault();});importInput.onchange=()=>inspectImports([...importInput.files]);
+    $('importToggle').onclick=()=>{importFiles=[];importBatch=null;importInput.value='';importResults.replaceChildren();$('importProgress').hidden=true;$('importReview').hidden=true;importApply.hidden=false;importApply.textContent='Importar';importState(false);importDialog.showModal();};
+    $('importCancel').onclick=()=>{if(!importBusy)importDialog.close();};importDialog.addEventListener('cancel',e=>{if(importBusy)e.preventDefault();});importInput.onchange=()=>inspectImports([...importInput.files]);
     $('importDrop').ondragover=e=>{e.preventDefault();};$('importDrop').ondrop=e=>{e.preventDefault();inspectImports([...e.dataTransfer.files]);};
+    $('importReview').onclick=()=>{if(!importBusy){importDialog.close();globalThis.Ciclorutas.Duplicates.open();}};
     importApply.onclick=async()=>{
-      if(importBusy||!importFiles.length)return;
-      importState(true);const ids=[];const failed=[];let pendingDuplicates=false;
+      if(importBusy||!importFiles.length||!importBatch)return;
+      importState(true);const ids=[],failed=[],batch=importBatch,attempt=importFiles.length;let done=0,reloadWarning='';
       for(const {file,row} of importFiles){
-        try{
-          const r=await sendImport(file,false);
-          if(r.status==='duplicate')importMessage(row,file,'Duplicado','warning');
-          else if(r.status==='imported'&&r.id){ids.push(r.id);pendingDuplicates=pendingDuplicates||!!r.matches;importMessage(row,file,r.matches?'Importado · revisar en Duplicados':'Importado',r.matches?'warning':'success');}
-          else throw new Error('Archivo inválido o no se pudo cargar');
-        }catch(e){importMessage(row,file,e.message||'Archivo inválido o no se pudo cargar','error');failed.push({file,row});}
+        importProgress(`Importando archivo ${done+1} de ${attempt}…`,done,attempt,'Guardando actividades. No cierres esta ventana.');importMessage(row,file,'Guardando…');
+        try{const r=await sendImport(file,false);if(r.status==='duplicate'){batch.duplicates++;importMessage(row,file,'Duplicado exacto · omitido','warning');}else if(r.status==='imported'&&r.id){ids.push(r.id);batch.imported++;if(r.matches)batch.matches++;importMessage(row,file,r.matches?'Importado · revisar en Duplicados':'Importado',r.matches?'warning':'success');}else throw new Error('Archivo inválido o no se pudo cargar');}catch(e){importMessage(row,file,e.message||'No se pudo confirmar la importación','error');failed.push({file,row});}done++;
       }
-      importFiles=failed;updateImportButton();
-      try{
-        if(ids.length){
-          const loaded=await load(true,ids);
-          const selectedImported=loaded&&ids.includes(selected)&&!list.find(r=>r.id===selected)?.error;
-          const clean=!importResults.querySelector('.import-error,.import-warning');
-          if(pendingDuplicates&&!failed.length){importDialog.close();globalThis.Ciclorutas.Duplicates.open();}else if(clean&&selectedImported){importDialog.close();status(ids.length===1?'Actividad importada.':`${ids.length} actividades importadas.`);$('status').classList.add('success');$('mobileMapStatus').classList.add('success');$('routes').querySelector('.routeitem.active')?.scrollIntoView({block:'nearest'});}
-          else if(!selectedImported){importResults.append(el('div','Se guardaron las actividades, pero no se pudo abrir su ficha. Pulsa Actualizar para volver a cargar el listado.','import-warning'));}
-        }
-      }finally{importState(false);globalThis.Ciclorutas.Duplicates.refreshCount();}
+      batch.failed=failed.length;importFiles=failed;
+      try{if(ids.length){importProgress('Actualizando listado…',attempt,attempt,'Los archivos confirmados ya están guardados.');const loaded=await load(true,ids);if(!loaded)reloadWarning=' No se pudo actualizar el listado; pulsa Actualizar después de cerrar.';}}catch(e){reloadWarning=' No se pudo actualizar el listado; pulsa Actualizar después de cerrar.';}
+      finally{const errors=batch.invalid+batch.failed;importProgress(errors?'Importación finalizada con incidencias':'Importación finalizada',attempt,attempt,`${batch.total} archivos · ${batch.imported} importados · ${batch.duplicates} duplicados omitidos · ${errors} errores${batch.matches?' · '+batch.matches+' posibles coincidencias pendientes':''}. `+(batch.failed?'Puedes reintentar los archivos no confirmados; los duplicados exactos se omiten. ':'')+'Ya puedes cerrar con seguridad: no se cancelarán las actividades guardadas.'+reloadWarning);$('importReview').hidden=!batch.matches;importState(false);updateImportButton(true);globalThis.Ciclorutas.Duplicates.refreshCount();}
     };
     globalThis.Ciclorutas.Duplicates.init({reload:()=>load(true)});
     History.init({renderSummary:renderStats,badgesChanged:()=>{if(!trash)updateRecordBadges();},open:(id,interval)=>openRecord(id,interval).catch(e=>status(e.message,true)),openGroup:openRecordGroup});
@@ -1227,9 +1268,10 @@
     $('bikeFilter').onchange=()=>{if(!all&&!periodRoutes().some(r=>r.id===selected))selected=periodRoutes()[0]?.id||'';draw().catch(e=>status(e.message,true));};
     $('refresh').onclick = () => load(true);
     let immichLast=null,immichRefreshPending=false;
-    async function checkImmich(){try{const s=await api('/api/immich/status');$('immichSync').hidden=!s.enabled;$('immichStatus').hidden=!s.enabled||(!s.running&&!s.error);if(!s.enabled)return;$('immichSync').setAttribute('aria-busy',String(s.running));$('immichSync').dataset.tooltip=s.running?'Buscando fotos en Immich…':s.error?'Immich: '+s.error:s.last?'Buscar fotos en Immich · última búsqueda: '+s.imported+' nuevas':'Buscar fotos en Immich';$('immichSync').disabled=s.running;$('immichStatus').classList.toggle('error',!!s.error&&!s.running);$('immichStatus').textContent=s.running?'Buscando fotografías…':s.error?'Immich: '+s.error:s.last?'Última búsqueda: '+s.imported+' fotos nuevas':'';if(immichLast!==null&&s.last!==immichLast&&s.imported>0)immichRefreshPending=true;immichLast=s.last||'';if(immichRefreshPending&&!adding&&!moveSession&&!document.querySelector('dialog[open]')){immichRefreshPending=false;await load();}}catch(e){console.warn('Immich status unavailable');}}
+    function renderImmichStatus(s){const button=$('immichSync'),msg=$('immichStatus');button.hidden=!s.enabled;msg.hidden=!s.enabled;button.setAttribute('aria-busy',String(!!s.running));button.classList.toggle('immich-warning',!!s.error&&!s.running);button.dataset.tooltip=s.running?'Immich: buscando fotografías…':s.error?'Immich: búsqueda con incidencias. Pulsa para ver detalles.':'Buscar fotos en Immich';button.setAttribute('aria-label',button.dataset.tooltip);msg.classList.toggle('error',!!s.error&&!s.running);msg.textContent=s.running?'Buscando fotografías…':s.error?'Búsqueda con incidencias: '+s.error+'. Las actividades no se ven afectadas. Fotos incorporadas: '+s.imported+'.':s.last?'Última búsqueda: '+s.imported+' fotos nuevas.':'Todavía no se ha realizado una búsqueda.';$('immichForm').querySelector('[value=accept]').disabled=!!s.running;}
+    async function checkImmich(){try{const s=await api('/api/immich/status');renderImmichStatus(s);if(!s.enabled)return;if(immichLast!==null&&s.last!==immichLast&&s.imported>0)immichRefreshPending=true;immichLast=s.last||'';if(immichRefreshPending&&!adding&&!moveSession&&!document.querySelector('dialog[open]')){immichRefreshPending=false;await load();}}catch(e){console.warn('Immich status unavailable');}}
     $('logoutForm').onsubmit=async e=>{e.preventDefault();if(await askConfirm('¿Cerrar sesión?',true,'Cerrar sesión'))e.target.submit();};
-    $('immichSync').onclick=()=>{const dialog=$('immichDialog'),form=$('immichForm');form.reset();const current=form.querySelector('[value=route]');current.disabled=all||trash||!selected;form.elements.scope.value=current.disabled?'all':'route';const rid=selected;dialog.returnValue='cancel';dialog.addEventListener('close',async()=>{if(dialog.returnValue!=='accept')return;try{await api('/api/immich/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:form.elements.scope.value,route:rid,restore:form.elements.restore.checked})});$('immichStatus').hidden=false;$('immichStatus').textContent='Búsqueda solicitada…';$('immichStatus').classList.remove('error');$('immichSync').disabled=true;}catch(e){status(e.message,true);}},{once:true});dialog.showModal();};
+    $('immichSync').onclick=()=>{const dialog=$('immichDialog'),form=$('immichForm');form.reset();const current=form.querySelector('[value=route]');current.disabled=all||trash||!selected;form.elements.scope.value=current.disabled?'all':'route';const rid=selected;dialog.returnValue='cancel';dialog.addEventListener('close',async()=>{if(dialog.returnValue!=='accept')return;try{await api('/api/immich/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:form.elements.scope.value,route:rid,restore:form.elements.restore.checked})});renderImmichStatus({enabled:true,running:true});}catch(e){renderImmichStatus({enabled:true,error:e.message,imported:0});status('No se pudo solicitar la búsqueda de fotos.',true);}},{once:true});dialog.showModal();checkImmich();};
     checkImmich();setInterval(checkImmich,15000);
     $('trash').onclick = () => { trash = !trash; selected = ''; all = false; calendarDay=null;calendarMonthFilter=false;$('filterYear').value='';$('filterMonth').value='';setCalendarOpen(false);$('calendarToggle').disabled=trash;load(); };
     map.on('click', event => { if (adding && !all && !trash) openEditor({lat: event.latlng.lat, lon: event.latlng.lng}); });

@@ -1,3 +1,38 @@
+# 3.8.0
+
+- Sistema: diagnóstico local, almacenamiento y visibilidad de las copias locales (montaje de solo lectura).
+- Análisis y optimización voluntaria de fotos existentes, secuencial, con copia previa verificada de los originales afectados; sin cambios en Immich; herramienta de restauración selectiva desde el host.
+- Lectura agrupada de resúmenes para el listado y reutilización de FIT decodificados durante la inicialización de demo; caché LRU de hasta tres archivos con el mismo límite total de 30.000 mensajes. El escaneo de récords se inicia después de un breve margen para la primera representación.
+
+# 3.7.6.1
+
+- POI agrupados también en rutas individuales; separación al ampliar y despliegue radial interactivo de marcadores coincidentes.
+- Immich solicita primero una previsualización, luego miniatura y finalmente el original si el endpoint no está disponible o autorizado. Se mantienen los límites de descarga y decodificación.
+- JPEG optimizado centralmente: POI hasta 1920 px, bicicletas hasta 800 × 600, avatar hasta 512 px; calidad inicial hasta 85, objetivo 500 KiB y máximo 1 MiB. No se modifican fotografías existentes ni originales remotos.
+- Sin dependencias nuevas ni migraciones.
+
+# 3.7.6
+
+- Importación masiva con progreso de comprobación y guardado, confirmación final persistente, recuento de resultados, reintento de archivos no confirmados y acceso explícito a Duplicados. No se cierra automáticamente al terminar.
+- Immich: estado trasladado al diálogo de fotos y aviso en su icono; diagnósticos por etapa sin exponer claves ni respuestas remotas. Validación de identificadores, paginación, respuestas e imágenes; una foto inválida no impide importar las siguientes. Los errores transitorios siguen siendo reintentables. La causa de la incidencia real debe confirmarse con el nuevo diagnóstico.
+- Estadísticas: selección común de actividades válidas y únicas; exclusión de fechas inválidas y errores en los agregados; valores negativos excluidos de medias y clasificaciones; acumulados parciales identificados como mínimos conocidos; récords acumulados requieren datos completos del periodo seleccionado. Objetivos conservan su ámbito global.
+- Pruebas de regresión cruzadas y del controlador de importación; pruebas de Immich añadidas. No se modifica la caché deportiva, las fusiones, el mapa de calor continuo, los backups ni OnelapFit. Sin migraciones ni dependencias nuevas.
+
+# 3.7.5.1
+
+- Mapa de calor continuo sobre los trazados GPS simplificados existentes; sin cuadrados visibles. Colores por frecuencia aproximada de actividades próximas, contando cada salida una sola vez por zona.
+- Grosor adaptativo de 3–5 píxeles y halo suave; opacidad del conjunto. Índice espacial local adaptativo y presupuesto de subdivisión, sin nuevas peticiones ni regeneración de caché.
+- Leyenda sin desbordamiento, casilla alineada y perfil de altura oculto temporalmente en modo calor; se restaura la preferencia al salir.
+- Se conservan filtros, POI, API y caché de geometría. Immich e importación masiva quedan para 3.7.6.
+
+# 3.7.5
+
+- Mapa de calor con celdas adaptativas de 25 m proyectados en adelante según zoom, límite de 12.000 celdas y agrupación sin duplicar actividades.
+- Opacidad regulable y persistente por navegador; leyenda de frecuencia, número de actividades GPS y resolución efectiva.
+- Filtros del listado (bicicleta, año, mes, calendario, búsqueda) o filtros comunes de Estadísticas mediante acceso directo y selector explícito. POI coherentes con el ámbito del mapa.
+- Actualización única de la caché de geometría a 25 m; no modifica la caché deportiva ni los originales. API de 100 m conservada para clientes anteriores.
+- Sin dependencias nuevas. El zoom y la opacidad no requieren peticiones al servidor.
+
 # 3.7.4
 
 - Objetivos personales opcionales y recurrentes por semana (lunes a domingo), mes y año: distancia, tiempo activo, salidas y desnivel positivo.

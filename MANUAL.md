@@ -85,3 +85,28 @@ Abre el menú de Ciclorutas → Configuración. Introduce tu cuenta y contraseñ
 En Estadísticas > Resumen, pulsa Configurar objetivos. Puedes fijar distancia (km), tiempo activo (horas decimales), número de salidas y desnivel positivo (m) para cada semana, mes y año. Deja en blanco los que no quieras usar. Se repiten en cada periodo natural; la semana comienza el lunes. Se guardan con los ajustes de la cuenta y se incluyen en el respaldo de SQLite. En demo solo duran la sesión.
 
 Los objetivos son globales e independientes de los filtros del Resumen. Se utilizan los resúmenes de las actividades visibles, sin papelera ni fuentes secundarias fusionadas. La marca vertical representa el ritmo esperado según los días naturales transcurridos, incluyendo hoy. La previsión extrapola linealmente ese ritmo. Si faltan datos de alguna salida, el progreso conocido es un mínimo y no se extrapola; si ya se supera el objetivo, se muestra cumplido.
+
+### Mapa de calor continuo (3.7.5.1)
+
+Activa el icono del mapa de calor. Los colores siguen la geometría GPS simplificada de las actividades, no se muestran cuadrados. El azul indica menor frecuencia y el rojo mayor frecuencia relativa. Cada actividad cuenta una sola vez por zona de paso; la proximidad se estima mediante un índice espacial adaptativo, por lo que vías paralelas cercanas pueden compartir frecuencia. El grosor cambia con el zoom. Ajusta la opacidad del conjunto entre 10 y 100 %. Se conserva en el navegador, separada para la demo. El perfil de altura se oculta temporalmente mientras se muestra el calor.
+
+Por defecto se usan los filtros del listado, incluida la búsqueda. Para aplicar exactamente los filtros comunes de Estadísticas (bicicleta, periodo, distancia mínima y desnivel máximo), utiliza «Ver mapa de calor con estos filtros» dentro de Estadísticas o activa «Usar filtros de Estadísticas» en la leyenda. En ese modo el listado conserva sus propios filtros. Desmarca la opción para volver al ámbito del listado. Los POI se ajustan al ámbito del mapa. Selecciona una actividad desde el listado para regresar al detalle.
+
+Se reutiliza la caché de geometría de 3.7.5. Los cambios de zoom y opacidad son locales, sin releer archivos ni solicitar de nuevo los recorridos.
+
+
+### Importación y fotografías (3.7.6)
+
+La importación tiene dos fases: comprobación previa (no guarda actividades) y guardado al pulsar Importar. La barra avanza por archivos, no por bytes. Durante el trabajo no se puede cerrar el diálogo. Al terminar se muestra un resumen de importados, duplicados exactos omitidos y errores. Cerrar no cancela lo ya guardado; los archivos no confirmados pueden reintentarse y los duplicados exactos se omiten. Las posibles coincidencias se revisan mediante el botón Revisar duplicados.
+
+Si el icono de Immich muestra una advertencia, púlsalo para ver el estado de búsqueda de fotografías. Las incidencias de esa integración no implican un fallo de importación FIT. Para diagnóstico, `docker compose logs --since=30m ciclorutas | grep immich_issue` muestra la etapa y clase de excepción sin claves ni respuestas remotas. No se elevan los límites de seguridad de las imágenes.
+
+Las estadísticas usan actividades válidas del listado canónico. Los objetivos siguen siendo globales. En los gráficos, ≥ indica un mínimo conocido cuando faltan datos. Los récords acumulados de distancia y desnivel requieren cobertura completa en el periodo seleccionado.
+
+### Fotografías y POI (3.7.6.1)
+
+Los POI cercanos se agrupan también al seleccionar una ruta. Pulsa el grupo para ampliar o desplegar sus marcadores. Las nuevas fotografías se guardan como JPEG optimizado; los originales de Immich y las fotos existentes se conservan. Si Immich no permite acceder a sus previsualizaciones, se intenta una miniatura o el original sujeto a los límites de seguridad.
+
+### Sistema (3.8.0)
+
+Configuración → Sistema permite consultar espacio libre, cachés, fotografías y copias locales visibles. No certifica la integridad de las copias ni el estado de la copia externa. Antes de optimizar, se recomienda ejecutar backup.sh en el host. Analizar no modifica fotografías. Optimizar vuelve a analizar y genera una copia ZIP verificada de las imágenes afectadas en data/photo-optimization-backups antes de modificar ninguna; el manifiesto identifica tipo, identificador y SHA-256. Esta copia es independiente de las siete copias completas y no se elimina automáticamente. Para restauración ordinaria use restore.sh con la copia completa previa; el ZIP de fotos es una reserva adicional, no un archivo compatible con restore.sh. Para restaurar solamente esas fotos: `python3 restore_photo_backup.py data/photo-optimization-backups/fotos-....zip` simula la operación. Tras una copia completa y detener el contenedor, añade `--apply` y confirma. Solo se restauran imágenes que todavía coincidan con el resultado optimizado; no se recuperan POI eliminados ni se sobrescriben fotos editadas posteriormente. Las fotos demasiado grandes para decodificar de forma segura se omiten con una incidencia. Las imágenes JPEG que ya cumplen resolución y límite de 1 MiB no se recomprimen. Las modificaciones de POI son atómicas; las de bicicleta y avatar se comparan con el original antes de actualizar. El ahorro se refiere a bytes de imágenes, no a reducción inmediata del fichero SQLite ni a espacio neto mientras se conserva la copia previa.

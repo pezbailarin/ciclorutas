@@ -6,7 +6,7 @@ const utcDay=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;
 function calculate(rows,period,key,target,now=new Date()){
   const a=S.start(now,period),b=S.next(a,period),days=utcDay(b)-utcDay(a);
   const elapsed=Math.max(1,Math.min(days,utcDay(now)-utcDay(a)+1)),fraction=elapsed/days;
-  const seen=new Set(), rr=rows.filter(x=>{const d=new Date(x.start_time);if(x.error||!Number.isFinite(+d)||d<a||d>now||(x.id!=null&&seen.has(x.id)))return false;if(x.id!=null)seen.add(x.id);return true;});
+  const rr=S.validRows(rows).filter(x=>{const d=new Date(x.start_time);return d>=a&&d<=now;});
   const [,,field,scale]=metrics[key],sum=field?S.sum(rr,field):{v:rr.length,n:rr.length};
   const actual=sum.v===null?null:sum.v/scale,complete=sum.n===rr.length,expected=target*fraction;
   return {a,b,days,elapsed,fraction,actual,complete,n:sum.n,total:rr.length,expected,percent:actual===null?null:100*actual/target,pending:actual===null?null:Math.max(0,target-actual),forecast:complete?actual/fraction:null,status:actual!==null&&actual>=target?'done':!complete?'unknown':actual>=expected?'ahead':'behind'};

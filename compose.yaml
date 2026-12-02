@@ -35,3 +35,4 @@ services:
       - "cesarpi:host-gateway"
     volumes:
       - ./data:/data
+      - ./backups:/backups:ro

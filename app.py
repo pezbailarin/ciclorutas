@@ -31,7 +31,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.7.4'
+VERSION = '3.8.0'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -439,10 +439,14 @@ def parse_fit(route_id, path):
     return result
 
 
-def compact_summary(route_id, path):
+def compact_summary(route_id, path, cached_rows=None):
     stamp = activity_stamp(route_id,path)
-    with db() as conn:
-        row = conn.execute('SELECT payload FROM route_summary WHERE id=? AND stamp=?', (route_id, stamp)).fetchone()
+    if cached_rows is None:
+        with db() as conn:
+            row = conn.execute('SELECT payload FROM route_summary WHERE id=? AND stamp=?', (route_id, stamp)).fetchone()
+    else:
+        entry=cached_rows.get(route_id)
+        row=(entry[1],) if entry and entry[0]==stamp else None
     if row:
         cached=json.loads(row[0])
         if 'sensors' in cached: return cached
@@ -477,18 +481,20 @@ def simplify(points, xy, tolerance=12):
 
 
 _overview_lock = threading.Lock()
+OVERVIEW_VERSION = 'overview2:'
+HEAT_CELL_SIZE = 25
 
 def overview(route_id, path):
     with _overview_lock:
         return _overview(route_id, path)
 
 def _overview(route_id, path):
-    stamp = 'overview1:' + activity_stamp(route_id,path)
+    stamp = OVERVIEW_VERSION + activity_stamp(route_id,path)
     with db() as conn:
         row = conn.execute('SELECT payload FROM route_overview WHERE id=? AND stamp=?', (route_id, stamp)).fetchone()
     if row: return json.loads(row[0])
     route = parse_fit(route_id,path); points = route['points']; xy = [projected(p) for p in points]
-    cells = sorted({(math.floor(x/100),math.floor(y/100)) for x,y in xy})
+    cells = sorted({(math.floor(x/HEAT_CELL_SIZE),math.floor(y/HEAT_CELL_SIZE)) for x,y in xy})
     result = {'id':route_id, 'points':simplify(points,xy), 'cells':cells, 'zero_distance':route.get('zero_distance',False)}
     with db() as conn:
         conn.execute('BEGIN IMMEDIATE')
@@ -504,12 +510,13 @@ def tracks_batch():
     if not isinstance(ids,list) or any(not isinstance(i,str) for i in ids): abort(400)
     files = all_route_files(); result=[]; errors=[]
     heat = body.get('heat') is True
+    fine_heat = body.get('heat_resolution') == HEAT_CELL_SIZE
     for rid in dict.fromkeys(ids):
         if rid not in files: continue
         try:
             item = overview(rid,files[rid])
             if not item['zero_distance']:
-                result.append({'id':rid,'points':item['points'], **({'cells':item['cells']} if heat else {})})
+                result.append({'id':rid,'points':item['points'], **({'cells':item['cells'] if fine_heat else sorted({(x//4,y//4) for x,y in item['cells']}), 'cell_size':HEAT_CELL_SIZE if fine_heat else 100} if heat else {})})
         except Exception as exc:
             log_fit_error(rid, exc)
             errors.append(rid)
@@ -912,11 +919,12 @@ def routes_listing():
     files = all_route_files(include_hidden=trash)
     with db() as conn:
         added = dict(conn.execute('SELECT id,added FROM route_added'))
+        cached_rows={r[0]:(r[1],r[2]) for r in conn.execute('SELECT id,stamp,payload FROM route_summary')}
     for route_id, path in files.items():
         if trash and route_id not in hidden:
             continue
         try:
-            route = compact_summary(route_id, path)
+            route = compact_summary(route_id, path, cached_rows)
             if not trash and route.get('zero_distance'):
                 continue
             route['name'] = names.get(route_id,default_route_name(route))
@@ -1252,7 +1260,7 @@ def save_poi():
             if upload and upload.filename:
                 try:
                     new_name = f'{uuid.uuid4().hex}.jpg'
-                    atomic_write(PHOTOS / new_name, jpeg(upload.stream, (2400,2400), 88))
+                    atomic_write(PHOTOS / new_name, jpeg(upload.stream, (1920,1920), 85))
                     photo_name = new_name
                 except Exception:
                     abort(400, 'Imagen inválida')
@@ -1415,6 +1423,10 @@ _sync_wake = threading.Event()
 _sync_pending = None
 _sync_state = {'running': False, 'imported': 0, 'error': '', 'last': None}
 
+class ImmichDataError(ValueError):
+    """Fixed, non-sensitive diagnostic code for invalid remote data."""
+
+
 def immich_request(path, payload=None, image=False):
     headers = {'x-api-key': IMMICH_KEY, 'Accept': 'application/octet-stream' if image else 'application/json'}
     data = None
@@ -1425,8 +1437,25 @@ def immich_request(path, payload=None, image=False):
     with urllib.request.urlopen(req, timeout=40) as response:
         raw = response.read(60*1024*1024+1)
     if len(raw)>60*1024*1024:
-        raise ValueError('Archivo Immich demasiado grande')
-    return raw if image else json.loads(raw)
+        raise ImmichDataError('response_too_large')
+    if image: return raw
+    try: return json.loads(raw)
+    except (ValueError, UnicodeError) as exc: raise ImmichDataError('invalid_json') from exc
+
+def immich_preview(aid):
+    # Prefer the server-generated derivative; never request a huge original
+    # unless the older server does not expose a preview endpoint.
+    try:
+        return immich_request('assets/'+aid+'/thumbnail?size=preview', image=True)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (400, 403, 404, 405, 410, 501):
+            raise
+    try:
+        return immich_request('assets/'+aid+'/thumbnail?size=thumbnail', image=True)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (400, 403, 404, 405, 410, 501):
+            raise
+    return immich_request('assets/'+aid+'/original', image=True)
 
 def utc_time(value):
     if not isinstance(value,str): return None
@@ -1451,28 +1480,68 @@ def near_track(lat, lon, points, radius=200):
 
 def immich_assets(start,end):
     page=1
-    while page<=100:
+    for _ in range(100):
         result=immich_request('search/metadata', {'type':'IMAGE','withExif':True,'takenAfter':start.isoformat(),'takenBefore':end.isoformat(),'size':100,'page':page})
-        assets=result['assets']
+        assets=result.get('assets') if isinstance(result,dict) else None
+        if not isinstance(assets,dict) or not isinstance(assets.get('items'),list):
+            raise ImmichDataError('invalid_search_response')
         yield from assets['items']
         nxt=assets.get('nextPage')
-        if not nxt: return
-        page=int(nxt)
-    raise ValueError('Demasiadas páginas en la búsqueda Immich')
+        if nxt is None or nxt=='' or nxt is False or nxt==0 or nxt=='0': return
+        try:
+            if isinstance(nxt,bool) or not str(nxt).isdigit(): raise ValueError()
+            next_page=int(nxt)
+            if next_page<=page: raise ValueError()
+        except (ValueError,TypeError) as exc:
+            raise ImmichDataError('invalid_pagination') from exc
+        page=next_page
+    raise ImmichDataError('pagination_limit')
+
+
+def immich_issue(issues, code, exc=None):
+    issues.append(code)
+    app.logger.warning('event=immich_issue stage=%s exception=%s',code,type(exc).__name__ if exc else 'none')
+
+
+def immich_error_message(codes):
+    messages={'invalid_asset_id':'Identificador de fotografía inválido',
+              'image_decode':'Fotografía no compatible o dañada',
+              'image_size':'Fotografía supera el límite de tamaño seguro',
+              'response_too_large':'Respuesta o fotografía demasiado grande',
+              'invalid_json':'Respuesta de Immich no válida',
+              'invalid_search_response':'Formato de búsqueda de Immich inesperado',
+              'invalid_pagination':'Paginación de Immich no válida',
+              'pagination_limit':'Límite de páginas de Immich alcanzado',
+              'route_data':'No se pudo analizar una actividad',
+              'sync_failure':'No se pudo completar la búsqueda de fotos'}
+    return '; '.join(dict.fromkeys(messages.get(code,code) for code in codes))
 
 def immich_import_allowed(conn, aid, route_id, restore):
     row=conn.execute('SELECT route,poi FROM immich_imports WHERE asset=?',(aid,)).fetchone()
     return row is None or (restore and row['route']==route_id and not conn.execute('SELECT 1 FROM poi WHERE id=?',(row['poi'],)).fetchone())
 
-def sync_route(route_id, route, restore=False):
+def sync_route(route_id, route, restore=False, issues=None):
+    if issues is None: issues=[]
     start=utc_time(route.get('start_time'))
     elapsed=route.get('total_elapsed_time')
-    if start is None or not isinstance(elapsed,(int,float)) or elapsed<=0 or not route['points']: return 0
+    if start is None or not isinstance(elapsed,(int,float)) or not math.isfinite(elapsed) or elapsed<=0 or not route['points']: return 0
     end=start+datetime.timedelta(seconds=elapsed)
     count=0
-    for asset in immich_assets(start,end):
-        aid=str(uuid.UUID(asset['id']))
+    assets=iter(immich_assets(start,end))
+    while True:
+        try: asset=next(assets)
+        except StopIteration: break
+        except ImmichDataError as exc:
+            immich_issue(issues,str(exc),exc); break
+        except urllib.error.HTTPError as exc:
+            immich_issue(issues,'Immich HTTP '+str(exc.code),exc); break
+        except (urllib.error.URLError,TimeoutError) as exc:
+            immich_issue(issues,'No se pudo conectar a Immich',exc); break
+        try: aid=str(uuid.UUID(str(asset['id'])))
+        except (KeyError,TypeError,ValueError,AttributeError) as exc:
+            immich_issue(issues,'invalid_asset_id',exc); continue
         exif=asset.get('exifInfo') or {}
+        if not isinstance(exif,dict): continue
         taken=utc_time(asset.get('fileCreatedAt'))
         if not taken or not start<=taken<=end or asset.get('isTrashed') or asset.get('type')!='IMAGE': continue
         try: lat,lon=validate_coords(exif['latitude'],exif['longitude'])
@@ -1483,10 +1552,22 @@ def sync_route(route_id, route, restore=False):
             # Avoid importing on top of an existing manually attached photo at the same location.
             if conn.execute('SELECT 1 FROM poi WHERE route=? AND photo IS NOT NULL AND abs(lat-?)<0.00001 AND abs(lon-?)<0.00001',(route_id,lat,lon)).fetchone():
                 continue
-        raw=immich_request('assets/'+aid+'/original',image=True)
+        try: raw=immich_preview(aid)
+        except ImmichDataError as exc:
+            immich_issue(issues,str(exc),exc); continue
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (404,410):
+                immich_issue(issues,'Immich HTTP '+str(exc.code),exc); break
+            immich_issue(issues,'Fotografía no disponible',exc); continue
+        except (urllib.error.URLError,TimeoutError) as exc:
+            immich_issue(issues,'No se pudo conectar a Immich',exc); break
+        try: encoded=jpeg(io.BytesIO(raw), (1920,1920), 85, max_bytes=60*1024*1024)
+        except (ValueError,OSError,Image.DecompressionBombError) as exc:
+            code='image_size' if isinstance(exc,Image.DecompressionBombError) or (isinstance(exc,ValueError) and str(exc)=='Imagen demasiado grande') else 'image_decode'
+            immich_issue(issues,code,exc); continue
         name='immich-'+aid+'.jpg'; target=PHOTOS/name; tmp=PHOTOS/('.'+uuid.uuid4().hex+'.tmp')
         try:
-            atomic_write(tmp, jpeg(io.BytesIO(raw), (2400,2400), 88, max_bytes=60*1024*1024))
+            atomic_write(tmp, encoded)
             poi_id=uuid.uuid4().hex
             with photo_lock(), db() as conn:
                 conn.execute('BEGIN IMMEDIATE')
@@ -1518,18 +1599,24 @@ def sync_photos(history=False, route_id=None, restore=False):
             stamp=activity_stamp(rid,path)
             previous=scans.get(rid)
             if not history and previous and previous['stamp']==stamp and (now-start.timestamp()>7*86400 or now-previous['scanned']<900): continue
-            count+=sync_route(rid,parse_fit(rid,path),restore)
+            route_issues=[]
+            count+=sync_route(rid,parse_fit(rid,path),restore,route_issues)
+            errors.extend(route_issues)
+            if any(code.startswith('Immich HTTP ') or code=='No se pudo conectar a Immich' or code in ('invalid_search_response','invalid_pagination','invalid_json','pagination_limit') for code in route_issues): break
+            if route_issues: continue  # Keep a failed photo eligible for a later retry.
             with db() as conn:
                 conn.execute('BEGIN IMMEDIATE')
                 if not conn.execute('SELECT 1 FROM purged_routes WHERE id=?',(rid,)).fetchone():
                     conn.execute('INSERT OR REPLACE INTO immich_scans VALUES (?,?,?)',(rid,stamp,now))
         except urllib.error.HTTPError as exc:
-            errors.append('Immich HTTP '+str(exc.code)); break
-        except (urllib.error.URLError,TimeoutError):
-            errors.append('No se pudo conectar a Immich'); break
+            immich_issue(errors,'Immich HTTP '+str(exc.code),exc); break
+        except (urllib.error.URLError,TimeoutError) as exc:
+            immich_issue(errors,'No se pudo conectar a Immich',exc); break
+        except ImmichDataError as exc:
+            immich_issue(errors,str(exc),exc); break
         except Exception as exc:
-            errors.append(type(exc).__name__)
-    return count, ', '.join(dict.fromkeys(errors))
+            immich_issue(errors,'route_data',exc)
+    return count, immich_error_message(errors)
 
 def sync_loop():
     global _sync_pending
@@ -1539,7 +1626,9 @@ def sync_loop():
             job=_sync_pending; _sync_pending=None
             _sync_state.update(running=True,error='')
         try: count,error=sync_photos(*job) if job else sync_photos()
-        except Exception as exc: count,error=0,type(exc).__name__
+        except Exception as exc:
+            app.logger.warning('event=immich_issue stage=sync_failure exception=%s',type(exc).__name__)
+            count,error=0,immich_error_message(['sync_failure'])
         with _sync_lock: _sync_state.update(running=False,imported=count,error=error,last=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if count: app.logger.info('event=immich_import count=%d', count)
         if error: app.logger.warning('event=immich_sync_failed error=%s',error)
@@ -1575,7 +1664,7 @@ def warm_overviews():
                 cached = dict(conn.execute('SELECT id,stamp FROM route_overview'))
             for rid,path in all_route_files().items():
                 try:
-                    if cached.get(rid) != 'overview1:' + activity_stamp(rid,path):
+                    if cached.get(rid) != OVERVIEW_VERSION + activity_stamp(rid,path):
                         overview(rid,path)
                         time.sleep(1)
                 except Exception as exc:
@@ -1717,3 +1806,20 @@ def onelap_config(action=None):
 if not DEMO_ROOT:
     from security import install
     install(app, DATA, VERSION)
+    from system_service import SystemService
+    system_service=SystemService(DATA,db,photo_lock,VERSION,app.logger)
+
+    @app.get('/api/settings/system')
+    def system_diagnostics():
+        return jsonify(system_service.diagnostics())
+
+    @app.get('/api/settings/system/photos')
+    def system_photo_status():
+        return jsonify(system_service.status())
+
+    @app.post('/api/settings/system/photos')
+    def system_photo_action():
+        action=json_object().get('action')
+        if action not in ('analyze','optimize'): return jsonify(error='Operación inválida'),400
+        if not system_service.start(action): return jsonify(error='Ya hay una operación en curso'),409
+        return jsonify(system_service.status()),202

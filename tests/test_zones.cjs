@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+globalThis.Ciclorutas={};require('../static/js/performance.js');
+const {zoneConfig,heartDistribution}=Ciclorutas.Performance;
+const date=new Date(2026,11,2);
+assert.equal(zoneConfig({birth:'1972-12-03'},date).max,171);
+assert.equal(zoneConfig({birth:'1972-12-02'},date).max,170);
+assert.equal(zoneConfig({birth:'1972-02-31'},date),null);
+assert.equal(zoneConfig({max_hr:180,hr_method:'reserve'}),null);
+assert.equal(zoneConfig({max_hr:180,rest_hr:60}).method,'reserve');
+const z=zoneConfig({max_hr:180,rest_hr:60,hr_method:'max'});
+assert.deepEqual(z.edges,[90,108,126,144,162]);
+assert.deepEqual(zoneConfig({max_hr:180,rest_hr:60}).edges,[120,132,144,156,168]);
+const bins=Object.fromEntries([89,90,108,126,144,162,180,181].map(n=>[n,[2,0]]));
+const h=heartDistribution([{channels:{heart_rate:{bins,origins:['registrado']}}}],z);
+assert.deepEqual(h.bins,[2,2,2,2,2,4,2]);assert.equal(h.seconds,16);
+assert.equal(heartDistribution([],z).mean,null);
+console.log('Zonas cardíacas: OK');

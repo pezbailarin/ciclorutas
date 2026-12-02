@@ -19,3 +19,12 @@ En 3.6.2 `test_records.py` añade 13 pruebas de intervalos, interpolación, paus
 En 3.6.3 se añaden pruebas `test_onelap.py`, un caso de respaldo de originales y exclusión de secretos, y casos de autorización de la integración. La conexión con el proveedor es simulada; comprobar una cuenta real y el resultado de la migración en el servidor.
 
 En 3.7.4, `test_settings.py` comprueba objetivos opcionales, validación, CSRF, persistencia y aislamiento demo. `node --test tests/*.cjs` incluye `test_goals.cjs`: periodos naturales, unidades, progreso, previsión, IDs repetidos, datos ausentes y años bisiestos. En navegador, configurar objetivos, cambiar filtros, recargar, eliminar un objetivo y probar escritorio, móvil y ambos temas.
+
+En 3.7.5, `test_heatmap.cjs` comprueba resolución, agrupación por actividad, coordenadas negativas, límite de celdas y opacidad; `test_app.py` verifica compatibilidad de las celdas de 100 m y la nueva resolución de 25 m.
+
+En 3.7.5.1, `test_heatmap.cjs` añade pruebas de trazados continuos, frecuencia por actividad, proximidad, discontinuidades y presupuesto de subdivisión.
+
+
+3.7.6: `node --test tests/*.cjs` incluye la auditoría cruzada de resumen, bicicletas, calendario y objetivos, además de `test_import_ui.cjs` (controlador real con DOM y API simulados). `test_app.py` incluye regresiones de identificador inválido de Immich y paginación inesperada. Ejecutar `./test.sh` para integración con Flask/FIT y Docker.
+
+- `test_system.py`: diagnóstico sin secretos, análisis no destructivo, ahorro, protección ante fallo de copia, imágenes inválidas, ediciones concurrentes y restauración selectiva. `test_app.py` verifica también el aislamiento de Sistema en demo y la reutilización del resumen.

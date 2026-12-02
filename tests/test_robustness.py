@@ -62,6 +62,19 @@ class PhotoTests(unittest.TestCase):
             self.assertEqual(result.size, (10,5))
             self.assertFalse(result.getexif())
 
+    def test_optimized_photo_size(self):
+        from PIL import Image
+        from photo_service import jpeg
+        import random
+        raw = io.BytesIO()
+        Image.frombytes('RGB', (2100, 2000), random.Random(42).randbytes(2100*2000*3)).save(raw, 'PNG')
+        raw.seek(0)
+        result = jpeg(raw, (1920,1920), 85, max_bytes=20*1024*1024)
+        self.assertLessEqual(len(result), 1024*1024)
+        with Image.open(io.BytesIO(result)) as image:
+            self.assertLessEqual(max(image.size),1920)
+            self.assertEqual(image.format,'JPEG')
+
     def test_photo_limits(self):
         from PIL import Image
         from photo_service import jpeg

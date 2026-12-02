@@ -210,7 +210,7 @@ def install(app, data, version):
             with closing(settings_db()) as conn, conn: conn.execute("DELETE FROM user_settings WHERE key='avatar'")
             return jsonify(ok=True)
         from photo_service import jpeg
-        try: value=jpeg(request.files['photo'].stream,(384,384),88)
+        try: value=jpeg(request.files['photo'].stream,(512,512),85)
         except (ValueError,OSError,KeyError): return jsonify(error='Imagen inválida o demasiado grande'),400
         put_setting('avatar',value);return jsonify(ok=True)
 
@@ -238,6 +238,17 @@ def install(app, data, version):
 def seed(module, root):
     import hashlib, shutil
     assets=Path(__file__).with_name('demo_assets')
+    # Decode once before opening the seed transaction. Cache the full route and
+    # compact summary for the first listing and selected activity.
+    prepared={}
+    for filename in ('gravel-espana.fit','carretera-usa.fit','garmin-edge1050.fit'):
+        path=root/'fits'/filename
+        shutil.copyfile(assets/filename,path)
+        rid=hashlib.sha256(filename.encode()).hexdigest()[:24]
+        prepared[filename]=module.parse_fit(rid,path)
+        with module.db() as conn:
+            summary={k:v for k,v in prepared[filename].items() if k!='points'}
+            conn.execute('INSERT OR REPLACE INTO route_summary VALUES (?,?,?)',(rid,module.activity_stamp(rid,path),json.dumps(summary)))
     with module.db() as conn:
         bid=module.bikes.save(conn,{'name':'Trek Checkpoint ALR 5 · demo','kind':'Gravel','color':'#32846b','is_default':True,'acquired':'2024-05-10','price':1899,'seller':'Tienda demo','serial':'DEMO-GRAVEL-001','initial_date':'2024-05-10','initial_km':0,'front_circumference':2205,'rear_circumference':2205,'weight':9.75,'chainrings':'46/30','cassette':'11-13-15-17-19-21-23-25-27-30-34','front_brand':'Bontrager','rear_brand':'Bontrager','front_model':'GR1 Team Issue','rear_model':'GR1 Team Issue','front_etrto':'40-622','rear_etrto':'40-622','front_mount':'Tubeless','rear_mount':'Tubeless','pressure_front':2.5,'pressure_rear':2.8})
         road=module.bikes.save(conn,{'name':'Specialized Allez · demo','kind':'Carretera','color':'#bf4141','acquired':'2023-04-15','price':1299,'seller':'Tienda demo','serial':'DEMO-ROAD-002','initial_date':'2023-04-15','initial_km':0,'weight':9.2,'front_brand':'Specialized','rear_brand':'Specialized','front_model':'RoadSport','rear_model':'RoadSport','front_mount':'Cámara','rear_mount':'Cámara','pressure_front':5.0,'pressure_rear':5.5,'front_circumference':2130,'rear_circumference':2130,'chainrings':'50/34','cassette':'11-13-15-17-19-21-24-28-32','front_etrto':'28-622','rear_etrto':'28-622'})
@@ -246,13 +257,11 @@ def seed(module, root):
             ('carretera-usa.fit','Ciclismo en Estados Unidos · demo',road,'allez.jpg'),
             ('garmin-edge1050.fit','Salida Garmin Edge 1050 · demo',road,'allez.jpg'),
         ):
-            shutil.copyfile(assets/filename,root/'fits'/filename)
             rid=hashlib.sha256(filename.encode()).hexdigest()[:24]
             conn.execute('INSERT INTO route_names VALUES (?,?)',(rid,name))
             module.bikes.assign(conn,rid,bike_id)
             # Demo-only, fictitious points placed on the existing demo tracks.
-            from fit_data import read_fit_messages
-            points=[(v['position_lat']*180/2**31,v['position_long']*180/2**31) for k,v in read_fit_messages(root/'fits'/filename) if k=='record' and v.get('position_lat') is not None and v.get('position_long') is not None and abs(v['position_lat'])<=2**30 and abs(v['position_long'])<=2**31]
+            points=prepared[filename]['points']
             examples=[(.22,'Fuente de agua (demo)','Ejemplo ficticio de punto de abastecimiento.','water'),(.58,'Mirador (demo)','Parada para disfrutar del paisaje. Punto ficticio.','viewpoint'),(.82,'Cruce con precaución (demo)','Ejemplo ficticio de anotación sobre el recorrido.','danger')] if bike_id==bid else [(.35,'Descanso (demo)','Lugar de descanso ficticio.','interest'),(.72,'Avituallamiento (demo)','Ejemplo ficticio de parada para comer.','food')]
             for i,(fraction,title,note,category) in enumerate(examples):
                 if points:

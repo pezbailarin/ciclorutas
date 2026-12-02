@@ -71,6 +71,25 @@ class AppTests(unittest.TestCase):
     def listing(self,trash=False):
         return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
 
+    def test_recent_fit_cache_is_bounded_and_reused(self):
+        import fit_data
+        paths=[self.root/'fits'/f'cache-{i}.fit' for i in range(4)]
+        for path in paths: make_fit(path)
+        with patch.object(fit_data,'FitReader',wraps=fit_data.FitReader) as reader:
+            for path in paths[:3]: fit_data.read_fit_messages(path)
+            fit_data.read_fit_messages(paths[0]);self.assertEqual(reader.call_count,3)
+            fit_data.read_fit_messages(paths[3]);self.assertLessEqual(len(fit_data._cache),3)
+            self.assertLessEqual(sum(map(len,fit_data._cache.values())),30000)
+            fit_data.read_fit_messages(paths[1]);self.assertEqual(reader.call_count,5)
+
+    def test_system_api_and_cached_listing(self):
+        self.assertEqual(self.client.get('/api/settings/system').status_code,200)
+        self.assertEqual(self.client.get('/api/settings/system').get_json()['version'],'3.8.0')
+        self.assertEqual(self.client.post('/api/settings/system/photos',json={'action':'invalid'}).status_code,400)
+        first=self.listing()
+        with patch.object(self.m,'parse_fit',side_effect=AssertionError('Cache should be reused')):
+            self.assertEqual(self.listing(),first)
+
     def test_internal_storage_migration_preserves_activity(self):
         from activity_storage import migrate
         c=self.client
@@ -148,6 +167,8 @@ class AppTests(unittest.TestCase):
         with c.session_transaction() as session: token=session['csrf']
         self.assertEqual(c.post('/api/bikes',json={'name':'test'}).status_code,403)
         self.assertEqual(c.get('/api/onelap').status_code,403)
+        self.assertEqual(c.get('/api/settings/system').status_code,403)
+        self.assertEqual(c.post('/api/settings/system/photos',json={'action':'optimize'},headers={'X-CSRF-Token':token}).status_code,403)
         self.assertEqual(c.post('/api/onelap/sync',json={},headers={'X-CSRF-Token':token}).status_code,403)
         self.assertEqual(c.get('/api/bikes').get_json()[0]['name'],'Trek Checkpoint ALR 5 · demo')
         routes=c.get('/api/routes').get_json()
@@ -401,6 +422,12 @@ class AppTests(unittest.TestCase):
         response=self.client.post('/api/tracks',json={'ids':[self.rid,self.rid],'heat':True}).get_json()
         self.assertEqual(len(response['tracks']),1)
         self.assertTrue(response['tracks'][0]['cells'])
+        coarse=response['tracks'][0]
+        fine=self.client.post('/api/tracks',json={'ids':[self.rid],'heat':True,'heat_resolution':25}).get_json()['tracks'][0]
+        self.assertEqual(coarse['cell_size'],100)
+        self.assertEqual(fine['cell_size'],25)
+        self.assertEqual({tuple(c) for c in coarse['cells']},{(x//4,y//4) for x,y in fine['cells']})
+        self.assertNotIn('cells',self.client.post('/api/tracks',json={'ids':[self.rid]}).get_json()['tracks'][0])
         self.client.delete(self.url)
         self.assertEqual(self.client.post('/api/tracks',json={'ids':[self.rid]}).get_json()['tracks'],[])
 
@@ -434,5 +461,30 @@ class AppTests(unittest.TestCase):
             self.assertEqual(self.m.sync_route(self.rid,route,True),1)
             self.assertEqual(self.m.sync_route(self.rid,route,True),0)
             self.assertEqual(fetch.call_count,2)
+
+    def test_immich_prefers_preview(self):
+        aid=str(uuid.uuid4())
+        with patch.object(self.m,'immich_request',return_value=b'preview') as fetch:
+            self.assertEqual(self.m.immich_preview(aid),b'preview')
+            fetch.assert_called_once_with('assets/'+aid+'/thumbnail?size=preview',image=True)
+
+    def test_immich_invalid_asset_does_not_block_valid_photo(self):
+        from PIL import Image
+        route=self.m.parse_fit(self.rid,self.path)
+        lat,lon=route['points'][0]
+        good={'id':str(uuid.uuid4()),'fileCreatedAt':route['start_time'],'type':'IMAGE','exifInfo':{'latitude':lat,'longitude':lon}}
+        bad=dict(good,id='not-a-uuid')
+        photo=io.BytesIO(); Image.new('RGB',(10,10),'blue').save(photo,'JPEG')
+        issues=[]
+        with patch.object(self.m,'immich_assets',return_value=[bad,good]), patch.object(self.m,'immich_request',return_value=photo.getvalue()):
+            self.assertEqual(self.m.sync_route(self.rid,route,issues=issues),1)
+        self.assertEqual(issues,['invalid_asset_id'])
+        self.assertIn('Identificador',self.m.immich_error_message(issues))
+
+    def test_immich_invalid_pagination_is_diagnostic(self):
+        now=dt.datetime.now(dt.timezone.utc)
+        with patch.object(self.m,'immich_request',return_value={'assets':{'items':[],'nextPage':'unexpected'}}):
+            with self.assertRaisesRegex(self.m.ImmichDataError,'invalid_pagination'):
+                list(self.m.immich_assets(now,now))
 
 if __name__=='__main__': unittest.main()
