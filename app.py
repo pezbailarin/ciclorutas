@@ -31,7 +31,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.8.1.3'
+VERSION = '3.8.3'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -1406,9 +1406,8 @@ def gpx(route_id):
     return send_file(io.BytesIO(xml_data), mimetype='application/gpx+xml', as_attachment=True, download_name=name[:180]+'.gpx')
 
 # Immich: read-only integration, independent of the FIT downloader.
-IMMICH_URL = '' if DEMO_ROOT else os.environ.get('IMMICH_URL', '').rstrip('/')
-IMMICH_KEY = '' if DEMO_ROOT else os.environ.get('IMMICH_API_KEY', '')
-IMMICH_ENABLED = bool(IMMICH_URL and IMMICH_KEY)
+from immich_config import ImmichConfig
+immich_config = None if DEMO_ROOT else ImmichConfig(DATA, os.environ.get('IMMICH_URL', ''), os.environ.get('IMMICH_API_KEY', ''))
 with db() as conn:
     conn.execute('CREATE TABLE IF NOT EXISTS immich_imports (asset TEXT PRIMARY KEY, route TEXT NOT NULL, poi TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS immich_scans (route TEXT PRIMARY KEY, stamp TEXT NOT NULL, scanned REAL NOT NULL)')
@@ -1428,14 +1427,9 @@ class ImmichDataError(ValueError):
 
 
 def immich_request(path, payload=None, image=False):
-    headers = {'x-api-key': IMMICH_KEY, 'Accept': 'application/octet-stream' if image else 'application/json'}
-    data = None
-    if payload is not None:
-        headers['Content-Type'] = 'application/json'
-        data = json.dumps(payload).encode()
-    req = urllib.request.Request(IMMICH_URL + '/api/' + path, data=data, headers=headers)
-    with urllib.request.urlopen(req, timeout=40) as response:
-        raw = response.read(60*1024*1024+1)
+    if not immich_config or not immich_config.enabled:
+        raise ImmichDataError('disabled')
+    raw = immich_config.request(immich_config.value, path, payload, image)
     if len(raw)>60*1024*1024:
         raise ImmichDataError('response_too_large')
     if image: return raw
@@ -1624,7 +1618,11 @@ def sync_loop():
         with _sync_lock:
             _sync_wake.clear()
             job=_sync_pending; _sync_pending=None
-            _sync_state.update(running=True,error='')
+            enabled = bool(immich_config and immich_config.enabled)
+            _sync_state.update(running=enabled,error='')
+        if not enabled:
+            _sync_wake.wait(900)
+            continue
         try: count,error=sync_photos(*job) if job else sync_photos()
         except Exception as exc:
             app.logger.warning('event=immich_issue stage=sync_failure exception=%s',type(exc).__name__)
@@ -1636,11 +1634,10 @@ def sync_loop():
 
 @app.get('/api/immich/status')
 def immich_status():
-    with _sync_lock: return jsonify(enabled=IMMICH_ENABLED, **_sync_state)
+    with _sync_lock: return jsonify(enabled=bool(immich_config and immich_config.enabled), **_sync_state)
 
 @app.post('/api/immich/sync')
 def immich_sync():
-    if not IMMICH_ENABLED: abort(503,'Immich no configurado')
     global _sync_pending
     body=request.get_json(silent=True) if request.is_json else {}
     if not isinstance(body,dict): return jsonify(error='Solicitud inválida'),400
@@ -1648,12 +1645,115 @@ def immich_sync():
     if scope not in ('all','route') or not isinstance(restore,bool): return jsonify(error='Opciones inválidas'),400
     if scope=='route' and (not isinstance(rid,str) or rid not in all_route_files()): return jsonify(error='Ruta no disponible'),404
     with _sync_lock:
+        if not immich_config or not immich_config.enabled: return jsonify(error='Immich no configurado o desactivado'),503
         if _sync_state['running'] or _sync_pending is not None: return jsonify(error='Ya hay una búsqueda en curso'),409
         _sync_pending=(True,rid if scope=='route' else None,restore)
         _sync_state.update(running=True,error='')
         _sync_wake.set()
     return jsonify(ok=True),202
 
+
+
+@app.route('/api/settings/immich', methods=['GET','PUT'])
+@app.post('/api/settings/immich/test')
+def immich_settings():
+    if not immich_config: return jsonify(error='Integración no disponible en demo'),403
+    try:
+        if request.method=='GET':
+            with _sync_lock: return jsonify(immich_config.status())
+        body=json_object()
+        with _sync_lock:
+            if request.method=='POST':
+                candidate=immich_config.candidate(body)
+            else:
+                if _sync_state['running'] or _sync_pending is not None: return jsonify(error='Espera a que termine la búsqueda de fotografías'),409
+                result=immich_config.save(body)
+                _sync_state.update(imported=0,error='',last=None)
+                _sync_wake.set()
+                return jsonify(result)
+        # Do not hold the background-worker lock during network I/O.
+        return jsonify(immich_config.test_candidate(candidate))
+    except ValueError:
+        # Never include remote payloads, headers or URLs in responses.
+        return jsonify(error='Comprueba la dirección, la clave API y la respuesta de Immich'),400
+    except (OSError, urllib.error.URLError):
+        return jsonify(error='No se pudo conectar o guardar la configuración de Immich'),502
+
+
+@app.route('/api/settings/mobvoi', methods=['GET','PUT','DELETE'])
+def mobvoi_settings():
+    if DEMO_ROOT: return jsonify(error='Integración no disponible en demo'),403
+    from mobvoi_config import MobvoiConfig, lock
+    acquired=False
+    try:
+        if request.method!='GET':
+            acquired=mobvoi.guard.acquire(False)
+            if not acquired or mobvoi.snapshot()['pending']:
+                return jsonify(error='Hay una operación de Mobvoi en curso.'),409
+        with lock:
+            config=MobvoiConfig(DATA)
+            if request.method=='GET': result=config.status()
+            elif request.method=='DELETE': result=config.unlink()
+            else: result=config.save_credentials(json_object())
+        if request.method!='GET':
+            with mobvoi.state_lock: mobvoi.result=None; mobvoi.error=''
+        response=jsonify({**result,**mobvoi.snapshot()})
+        response.headers['Cache-Control']='no-store'
+        return response
+    except ValueError as exc:
+        return jsonify(error=str(exc)),400
+    except OSError:
+        return jsonify(error='No se pudo guardar la configuración de Mobvoi.'),502
+    finally:
+        if acquired: mobvoi.guard.release()
+
+
+@app.post('/api/settings/mobvoi/probe')
+def mobvoi_metadata_probe():
+    if DEMO_ROOT: return jsonify(error='Integración no disponible en demo'),403
+    from mobvoi_probe import ProbeError
+    from mobvoi_config import MobvoiConfig, lock
+    if not mobvoi.guard.acquire(False): return jsonify(error='Hay una operación de Mobvoi en curso.'),409
+    config=None; saved=False
+    try:
+        if mobvoi.snapshot()['pending']: return jsonify(error='Hay una sincronización pendiente.'),409
+        body=json_object()
+        with lock:
+            config=MobvoiConfig(DATA)
+            candidate=config.candidate(body)
+            saved=all(candidate[k]==config.value[k] for k in ('account','token'))
+        result=mobvoi.list({**body,**candidate})
+        if saved:
+            with lock: config.update_state(validated=True,connection_error='')
+        response=jsonify({**result,'validated':saved}); response.headers['Cache-Control']='no-store'; return response
+    except ProbeError as exc:
+        if saved and exc.stage!='entrada':
+            with lock: config.update_state(validated=False,connection_error=str(exc))
+        app.logger.warning('event=mobvoi_probe_failed stage=%s code=%s', exc.stage, exc.code)
+        return jsonify(error=str(exc)),400 if exc.stage=='entrada' else 502
+    except (ValueError,TypeError,OSError) as exc:
+        app.logger.warning('event=mobvoi_probe_failed exception=%s',type(exc).__name__)
+        return jsonify(error='No se pudo consultar Mobvoi. Comprueba las credenciales y las fechas.'),400
+    finally: mobvoi.guard.release()
+
+
+@app.post('/api/settings/mobvoi/sync')
+def mobvoi_sync_request():
+    if DEMO_ROOT: return jsonify(error='Integración no disponible en demo'),403
+    from mobvoi_config import MobvoiConfig, lock
+    if not mobvoi.guard.acquire(False): return jsonify(error='Hay una operación de Mobvoi en curso.'),409
+    try:
+        body=json_object()
+        try:
+            start=datetime.date.fromisoformat(body['from']); end=datetime.date.fromisoformat(body['to'])
+            if end<start or (end-start).days>3650: raise ValueError()
+        except (ValueError,TypeError,KeyError): return jsonify(error='Intervalo de fechas no válido.'),400
+        with lock:
+            if not MobvoiConfig(DATA).status()['has_token']: return jsonify(error='Guarda primero las credenciales de Mobvoi.'),409
+        mobvoi.enqueue(body)
+        return jsonify(mobvoi.snapshot()),202
+    except ValueError as exc: return jsonify(error=str(exc)),409
+    finally: mobvoi.guard.release()
 
 
 def warm_overviews():
@@ -1775,8 +1875,8 @@ def start_background_workers():
         _background_started = True
         app.logger.info('event=startup version=%s', VERSION)
         jobs = [(weather_loop, 'route-weather'), (duplicate_loop,'route-duplicates'), (onelap.loop,'onelap-sync')]
-        if IMMICH_ENABLED:
-            jobs.append((sync_loop, 'immich-sync'))
+        jobs.append((sync_loop, 'immich-sync'))
+        jobs.append((mobvoi.loop, 'mobvoi-sync'))
         if os.environ.get('CICLORUTAS_WARMUP', '1') != '0':
             jobs.append((warm_overviews, 'overview-warmup'))
         for target, name in jobs:
@@ -1786,6 +1886,8 @@ def start_background_workers():
 if not DEMO_ROOT:
     from onelap_service import OnelapService, Busy, NotLinked
     onelap = OnelapService(DATA,FIT,HISTORY,db,photo_lock,invalidate_inventory)
+    from mobvoi_service import MobvoiService
+    mobvoi = MobvoiService(DATA,(FIT,HISTORY,IMPORTS),IMPORTS,db,photo_lock,invalidate_inventory,read_fit_messages,onelap,bikes.assign,bikes.sensor_keys)
 
 @app.route('/api/onelap',methods=['GET','PUT','DELETE'])
 @app.post('/api/onelap/<action>')

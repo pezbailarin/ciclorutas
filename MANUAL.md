@@ -110,3 +110,21 @@ Los POI cercanos se agrupan también al seleccionar una ruta. Pulsa el grupo par
 ### Sistema (3.8.0)
 
 Configuración → Sistema permite consultar espacio libre, cachés, fotografías y copias locales visibles. No certifica la integridad de las copias ni el estado de la copia externa. Antes de optimizar, se recomienda ejecutar backup.sh en el host. Analizar no modifica fotografías. Optimizar vuelve a analizar y genera una copia ZIP verificada de las imágenes afectadas en data/photo-optimization-backups antes de modificar ninguna; el manifiesto identifica tipo, identificador y SHA-256. Esta copia es independiente de las siete copias completas y no se elimina automáticamente. Para restauración ordinaria use restore.sh con la copia completa previa; el ZIP de fotos es una reserva adicional, no un archivo compatible con restore.sh. Para restaurar solamente esas fotos: `python3 restore_photo_backup.py data/photo-optimization-backups/fotos-....zip` simula la operación. Tras una copia completa y detener el contenedor, añade `--apply` y confirma. Solo se restauran imágenes que todavía coincidan con el resultado optimizado; no se recuperan POI eliminados ni se sobrescriben fotos editadas posteriormente. Las fotos demasiado grandes para decodificar de forma segura se omiten con una incidencia. Las imágenes JPEG que ya cumplen resolución y límite de 1 MiB no se recomprimen. Las modificaciones de POI son atómicas; las de bicicleta y avatar se comparan con el original antes de actualizar. El ahorro se refiere a bytes de imágenes, no a reducción inmediata del fichero SQLite ni a espacio neto mientras se conserva la copia previa.
+
+
+### Sistema (3.8.2)
+
+El administrador puede habilitar o deshabilitar la demo desde Sistema. Al desactivarla se invalidan las sesiones demo existentes. El diagnóstico muestra la última copia correcta registrada por backup.sh y advierte si han transcurrido más de 36 horas. La primera copia correcta tras actualizar crea el registro.
+
+### Integraciones (3.8.2.1)
+
+En Configuración → Integraciones se muestran OnelapFit e Immich. Despliega las opciones avanzadas de OnelapFit para cambiar la cuenta, frecuencia o consultar el historial. Immich muestra el estado y la última búsqueda; Buscar fotografías abre el diálogo habitual. Despliega Configuración de la conexión para modificar el servidor, probar la clave API y activar o desactivar la integración sin reiniciar Docker. Una clave en blanco conserva la anterior solamente si el servidor no cambia.
+
+
+### Mobvoi (3.8.3)
+
+En Configuración → Integraciones → Mobvoi → Configurar, conserva las credenciales ya guardadas o introduce ACCOUNT_ID y WW_TOKEN y pulsa Guardar credenciales. Comprobar listado consulta el intervalo elegido sin descargar TCX. Las credenciales validadas muestran Conectado incluso si el listado es parcial. Solo aparecen actividades de ciclismo, con distancia en kilómetros, tiempo en movimiento y motivo de descarte. Verde indica que se puede importar; gris, que no cumple los requisitos; rojo, un fallo.
+
+Sincronizar ahora utiliza el intervalo seleccionado y sincroniza primero OnelapFit si está vinculado. Solo descarga ciclismo de 15 km o más, sin solapamiento temporal con ningún original existente y sin importación previa. Si los datos son insuficientes para descartar un solapamiento, no descarga. La sincronización diaria es opcional, desactivada inicialmente; al habilitarla y guardar, revisa los últimos siete días. El primer intento puede empezar tras unos segundos. Los TCX se conservan en data/imports y se respaldan junto a los otros originales. No modifica Ticwatch_analyzer ni fusiona actividades. Las incorporaciones posteriores de OnelapFit se gestionan con el sistema de duplicados existente.
+
+Las consultas están limitadas a 100 páginas y unos 65 segundos de listado, con reducción de tamaño de página si la respuesta supera 2 MiB. Una consulta parcial no certifica que se haya revisado todo el intervalo. El estado de la conexión es independiente del resultado. Para introducir credenciales usa una conexión de confianza, preferiblemente HTTPS. El token y la clave local quedan fuera de las copias comprimidas; las carpetas completas previas a una restauración pueden conservarlos.

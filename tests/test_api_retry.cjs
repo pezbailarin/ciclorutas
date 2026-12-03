@@ -7,6 +7,8 @@ global.document={querySelector:()=>({content:'test'})};
  let calls=0;
  global.fetch=async()=>{if(++calls<3)throw new TypeError('Failed to fetch');return new Response('[]',{headers:{'content-type':'application/json'}});};
  assert.deepEqual(await api('/api/routes?refresh=0'),[]);assert.equal(calls,3);
+ calls=0;global.fetch=async()=>{if(++calls<2)throw new TypeError('Failed to fetch');return new Response('{}',{headers:{'content-type':'application/json'}});};
+ assert.deepEqual(await api('/api/immich/status'),{});assert.equal(calls,2);
  calls=0;global.fetch=async()=>{calls++;throw new TypeError('Failed to fetch');};
  await assert.rejects(api('/api/routes',{method:'POST'}),TypeError);assert.equal(calls,1);
  calls=0;global.fetch=async()=>{calls++;return new Response('{"error":"denegado"}',{status:403,headers:{'content-type':'application/json'}});};

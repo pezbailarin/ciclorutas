@@ -849,36 +849,15 @@
 
         if(!showArrows)continue;
         const pixels = pts.map(point => map.latLngToLayerPoint(point));
-        let carry = 0;
-        for (let i = 1; i < pixels.length; i++) {
-          const a = pixels[i - 1], b = pixels[i];
-          const length = a.distanceTo(b);
-          if (length === 0) continue;
-          let step = 150 - carry;
-          while (step <= length) {
-            const t = step / length;
-            const p = L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-            const latlng = map.layerPointToLatLng(p);
-            if (
-              p.distanceTo(pixels[0]) > 30 &&
-              p.distanceTo(pixels[pixels.length - 1]) > 30 &&
-              map.getBounds().contains(latlng)
-            ) {
-              const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-              L.marker(latlng, {
-                interactive: false,
-                keyboard: false,
-                icon: L.divIcon({
-                  className: 'direction-arrow',
-                  iconSize: [12, 12],
-                  iconAnchor: [6, 6],
-                  html: `<svg width="12" height="12" viewBox="0 0 12 12" style="transform:rotate(${angle}deg);display:block"><path d="M3 2.5 L9 6 L3 9.5" fill="none" stroke="${highContrastMap()?'#202020':'#fff'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-                })
-              }).addTo(directions);
-            }
-            step += 150;
-          }
-          carry = (carry + length) % 150;
+        for(const candidate of globalThis.Ciclorutas.directionMarkers(pixels)){
+          const p=L.point(candidate.x,candidate.y),latlng=map.layerPointToLatLng(p);
+          if(p.distanceTo(pixels[0])<=30||p.distanceTo(pixels[pixels.length-1])<=30||!map.getBounds().contains(latlng))continue;
+          const angle=candidate.angle;
+          L.marker(latlng, {
+            interactive:false, keyboard:false,
+            icon:L.divIcon({className:'direction-arrow',iconSize:[12,12],iconAnchor:[6,6],
+              html:`<svg width="12" height="12" viewBox="0 0 12 12" style="transform:rotate(${angle}deg);display:block"><path d="M3 2.5 L9 6 L3 9.5" fill="none" stroke="${highContrastMap()?'#202020':'#fff'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`})
+          }).addTo(directions);
         }
       }
     }
@@ -1266,6 +1245,7 @@
     async function checkImmich(){try{const s=await api('/api/immich/status');renderImmichStatus(s);if(!s.enabled)return;if(immichLast!==null&&s.last!==immichLast&&s.imported>0)immichRefreshPending=true;immichLast=s.last||'';if(immichRefreshPending&&!adding&&!moveSession&&!document.querySelector('dialog[open]')){immichRefreshPending=false;await load();}}catch(e){console.warn('Immich status unavailable');}}
     $('logoutForm').onsubmit=async e=>{e.preventDefault();if(await askConfirm('¿Cerrar sesión?',true,'Cerrar sesión'))e.target.submit();};
     $('immichSync').onclick=()=>{const dialog=$('immichDialog'),form=$('immichForm');form.reset();const current=form.querySelector('[value=route]');current.disabled=all||trash||!selected;form.elements.scope.value=current.disabled?'all':'route';const rid=selected;dialog.returnValue='cancel';dialog.addEventListener('close',async()=>{if(dialog.returnValue!=='accept')return;try{await api('/api/immich/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:form.elements.scope.value,route:rid,restore:form.elements.restore.checked})});renderImmichStatus({enabled:true,running:true});}catch(e){renderImmichStatus({enabled:true,error:e.message,imported:0});status('No se pudo solicitar la búsqueda de fotos.',true);}},{once:true});dialog.showModal();checkImmich();};
+    globalThis.Ciclorutas.checkImmich=checkImmich;
     checkImmich();setInterval(checkImmich,15000);
     $('trash').onclick = () => { trash = !trash; selected = ''; all = false; calendarDay=null;calendarMonthFilter=false;$('filterYear').value='';$('filterMonth').value='';setCalendarOpen(false);$('calendarToggle').disabled=trash;load(); };
     map.on('click', event => { if (adding && !all && !trash) openEditor({lat: event.latlng.lat, lon: event.latlng.lng}); });

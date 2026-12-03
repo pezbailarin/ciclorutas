@@ -9,13 +9,13 @@ Copia `.env.example` a `.env` si todavía no existe. No sobrescribas tu configur
 | `CICLORUTAS_WARMUP` | 0 desactiva la preparación anticipada de mapas. |
 | `CICLORUTAS_WEATHER` | 0 impide nuevas consultas meteorológicas externas; por defecto 1. |
 | `CARTO_API_KEY` | Clave opcional para mapas CARTO, visible en el navegador. |
-| `IMMICH_URL`, `IMMICH_API_KEY` | Servidor de fotos y clave de lectura/descarga. |
+| `IMMICH_URL`, `IMMICH_API_KEY` | Migración heredada de servidor de fotos y clave; desde 3.8.2.3 se recomienda la interfaz. |
 | `CICLORUTAS_IMMICH_LIGHT_STYLE`, `CICLORUTAS_IMMICH_DARK_STYLE` | Estilos cartográficos personalizados; valor vacío desactiva el correspondiente. |
 | `BACKUP_EXTERNAL_MOUNT`, `BACKUP_EXTERNAL_DIR` | Destino externo de copias; véase [Respaldos](RESPALDOS.md). |
 
 ## Archivos de configuración y actividades
 
-`.env` conserva la configuración del contenedor, Immich, mapas y respaldos externos. No sobrescribas este archivo ni lo publiques. Desde 3.6.3, el menú Ciclorutas → Configuración permite vincular opcionalmente OnelapFit internacional, comprobar la conexión y ajustar frecuencia, arranque y sincronización manual. La cuenta y la contraseña se almacenan cifradas con Fernet en SQLite, con clave local `data/.onelap-key` (0600). La contraseña no se muestra ni se devuelve al navegador. No se guarda ningún secreto en Git. La cuenta demo no puede usar la integración. Usa HTTPS de confianza para introducir las credenciales.
+`.env` conserva la configuración del contenedor, mapas y respaldos externos, además de las variables heredadas de Immich hasta su migración. No sobrescribas este archivo ni lo publiques. Desde 3.6.3, el menú Ciclorutas → Configuración permite vincular opcionalmente OnelapFit internacional, comprobar la conexión y ajustar frecuencia, arranque y sincronización manual. La cuenta y la contraseña se almacenan cifradas con Fernet en SQLite, con clave local `data/.onelap-key` (0600). La contraseña no se muestra ni se devuelve al navegador. No se guarda ningún secreto en Git. La cuenta demo no puede usar la integración. Usa HTTPS de confianza para introducir las credenciales.
 
 El primer análisis consulta todo el histórico; las siguientes consultas ordinarias revisan los últimos 30 días y una vez cada siete días vuelven al histórico completo. Los archivos existentes se conservan; una revisión completa comprueba también su tamaño y CRC. Los errores se reintentan en una comprobación posterior. No hay cron adicional. El sincronizador usa una API no oficial de OnelapFit; los cambios del proveedor pueden exigir adaptar el cliente. No hay envío a Endurain.
 
@@ -25,7 +25,7 @@ Si vienes de 3.6.2, consulta [la migración](MIGRACION-3.6.3.md) antes de retira
 
 ## Fotografías
 
-Si Immich está publicado en el puerto 2283 del servidor Docker, utiliza `IMMICH_URL=http://host.docker.internal:2283`, o una dirección alcanzable desde el contenedor. Crea una clave de lectura y descarga de activos. Las fotos con GPS tomadas durante la actividad y a menos de 200 metros del recorrido se importan como copias JPEG. La revisión se realiza cada 15 minutos y se vuelven a comprobar rutas de los últimos siete días. El botón de búsqueda permite revisar todo el historial. Las fotos importadas y eliminadas no se recrean automáticamente. Las originales no se modifican.
+Si Immich está publicado en el puerto 2283 del servidor Docker, utiliza `http://host.docker.internal:2283` en Configuración → Integraciones → Immich, o una dirección alcanzable desde el contenedor. Crea una clave de lectura y descarga de activos. Las fotos con GPS tomadas durante la actividad y a menos de 200 metros del recorrido se importan como copias JPEG. La revisión se realiza cada 15 minutos y se vuelven a comprobar rutas de los últimos siete días. El botón de búsqueda permite revisar todo el historial. Las fotos importadas y eliminadas no se recrean automáticamente. Las originales no se modifican.
 
 ## Mapas y meteorología
 
@@ -51,3 +51,35 @@ El usuario administrador es `admin`. Si no se configura `CICLORUTAS_ADMIN_PASSWO
 En Configuración → Perfil, el administrador puede editar nombre, fecha de nacimiento, altura, peso y frecuencias cardíacas opcionales; el avatar se cambia pulsando la imagen. Se guardan en la tabla `user_settings` de SQLite, incluida en los respaldos. La contraseña actual debe verificarse y la nueva tener al menos 10 caracteres. Tras cambiarla desde la interfaz, su hash almacenado en SQLite pasa a tener prioridad sobre `CICLORUTAS_ADMIN_PASSWORD_HASH` o `data/.admin-password`; las otras sesiones de administrador dejan de ser válidas. No se almacena la nueva contraseña en texto plano. Una restauración con ese hash requiere la contraseña vigente al hacer la copia. Si se restaura una copia anterior al cambio, se aplican las credenciales de arranque de aquella instalación.
 
 La pestaña Apariencia guarda preferencias en el servidor para el administrador y localmente, con claves separadas, para la demo. Las opciones se aplican a la vista principal; se mantiene el acceso rápido al tema y la cartografía. La demo conserva `demo/demo`, su perfil fijo y no tiene acceso a vinculaciones ni a datos privados. No es necesario detener ni cambiar `onelap-fit-export` o Endurain; Ciclorutas ya no depende de ellos.
+
+
+## Seguridad y mantenimiento (3.8.2)
+
+La demo está desactivada si no hay una preferencia guardada. Actívala desde Configuración → Sistema. Se permiten dos sesiones simultáneas (incluidas las reservas antes de cargar los ejemplos); caducan tras 30 minutos sin actividad autenticada. Se limpian al siguiente acceso relevante o al desactivar la demo. Reiniciar el proceso también invalida las sesiones demo. No exponer la demo públicamente sin necesidad: los ejemplos consumen RAM, CPU y espacio temporal y el límite no sustituye un límite de tráfico del proxy.
+
+Si existe un hash de administrador en SQLite o en el entorno, el arranque elimina `data/.admin-password`. Sin hash configurado, conserva la contraseña inicial hasta que se cambie desde Perfil. No borres manualmente el archivo mientras siga siendo tu única credencial. La eliminación lógica no garantiza el borrado físico del SSD ni de copias antiguas. Los respaldos comprimidos no incluyen ese archivo, `.session-key`, `.env` ni las credenciales de Onelap; sí incluyen el hash del administrador cuando se guarda en SQLite. Las carpetas completas de seguridad creadas por restore.sh son otra cosa: conservan íntegramente el estado previo, incluidos secretos; protégelas y revisa las antiguas manualmente.
+
+### Tailscale y HTTPS
+
+No se modifica compose.yaml ni el puerto 8097. El enlace `8097:8080` escucha normalmente en todas las interfaces del host. Tailscale no convierte automáticamente este puerto en privado ni HTTP en HTTPS. Si quieres migrar a Serve, primero comprueba acceso local y habilita HTTPS en la tailnet. En el host, consulta `tailscale serve --help` y, con una versión compatible, usa `tailscale serve --bg http://127.0.0.1:8097`; comprueba la URL HTTPS que devuelve `tailscale serve status`. Solo cuando funcione, establece `CICLORUTAS_SECURE_COOKIE=1` en `.env` y recrea el contenedor. HTTP directo dejará de permitir sesiones normales. Para limitar la exposición, cambia luego la publicación a `127.0.0.1:8097:8080` y recrea: el acceso directo por LAN o IP Tailscale dejará de funcionar, pero Serve local seguirá siendo el intermediario. No aplicar estos pasos automáticamente. Funnel sería una exposición pública, distinta de Serve privado; requiere una revisión adicional antes de habilitarlo.
+
+La limitación de autenticación usa la IP de la conexión, no `X-Forwarded-For`, `Forwarded` ni `X-Real-IP`. Detrás de un proxy puede agrupar a varios usuarios en la misma IP y provocar bloqueos compartidos. No se habilita ProxyFix sin conocer y aislar la topología real. El límite es en memoria, por proceso, y se reinicia al reiniciar el servicio. Se separan los intentos demo y administrador. Si se publica externamente, añadir protección de tráfico en el perímetro y validar explícitamente qué proxy puede suministrar la identidad del cliente.
+
+La CSP en modo Report-Only no bloquea recursos ni envía informes a terceros. Consultar la consola del navegador durante el uso de cada mapa, fotos, importación y exportación. La política candidata admite HTTPS externo, estilos y scripts inline y workers blob; no es una política estricta contra XSS. No pasar a modo obligatorio hasta validar los orígenes y recursos en los dispositivos reales.
+
+Sistema muestra la edad de la última ejecución completa sin fotos ausentes y con copia externa correcta cuando se haya configurado. Tras actualizar, ejecutar backup.sh para generar el primer registro. El umbral es 36 horas. No es una comprobación continua de integridad; las copias antiguas visibles no se consideran confirmadas retroactivamente.
+
+### Immich desde la versión 3.8.2.3
+
+En Configuración → Integraciones → Immich → Configuración de la conexión, introduce una URL base HTTP(S) alcanzable desde el contenedor (sin `/api`, sin parámetros ni credenciales incrustadas), una clave API de lectura y descarga, y activa la integración. La prueba comprueba el permiso de búsqueda; no descarga imágenes ni guarda cambios. La búsqueda real verifica los permisos de descarga. Guardar no requiere reiniciar Docker. No se siguen redirecciones HTTP; utiliza la URL final del servidor.
+
+Si existían `IMMICH_URL` e `IMMICH_API_KEY`, se migran al primer arranque a `data/.immich-config` (Fernet) con `data/.immich-key`, ambos 0600. Se conserva la configuración guardada aun cuando cambien las variables de entorno. Tras confirmar conexión, persistencia y funcionamiento, elimina exclusivamente esas dos variables de tu `.env` y recrea el contenedor para retirar también los valores antiguos de su entorno. No borres las variables de estilo cartográfico. No se modifica automáticamente `.env`. Si hay una búsqueda en curso, espera a que termine antes de cambiar los ajustes. Usa HTTPS de confianza al introducir secretos desde el navegador. Si cambias de servidor, introduce una nueva clave; no se reutiliza la anterior.
+
+
+### Mobvoi (3.8.3)
+
+En Configuración → Integraciones → Mobvoi → Configurar, conserva las credenciales ya guardadas o introduce ACCOUNT_ID y WW_TOKEN y pulsa Guardar credenciales. Comprobar listado consulta el intervalo elegido sin descargar TCX. Las credenciales validadas muestran Conectado incluso si el listado es parcial. Solo aparecen actividades de ciclismo, con distancia en kilómetros, tiempo en movimiento y motivo de descarte. Verde indica que se puede importar; gris, que no cumple los requisitos; rojo, un fallo.
+
+Sincronizar ahora utiliza el intervalo seleccionado y sincroniza primero OnelapFit si está vinculado. Solo descarga ciclismo de 15 km o más, sin solapamiento temporal con ningún original existente y sin importación previa. Si los datos son insuficientes para descartar un solapamiento, no descarga. La sincronización diaria es opcional, desactivada inicialmente; al habilitarla y guardar, revisa los últimos siete días. El primer intento puede empezar tras unos segundos. Los TCX se conservan en data/imports y se respaldan junto a los otros originales. No modifica Ticwatch_analyzer ni fusiona actividades. Las incorporaciones posteriores de OnelapFit se gestionan con el sistema de duplicados existente.
+
+Las consultas están limitadas a 100 páginas y unos 65 segundos de listado, con reducción de tamaño de página si la respuesta supera 2 MiB. Una consulta parcial no certifica que se haya revisado todo el intervalo. El estado de la conexión es independiente del resultado. Para introducir credenciales usa una conexión de confianza, preferiblemente HTTPS. El token y la clave local quedan fuera de las copias comprimidas; las carpetas completas previas a una restauración pueden conservarlos.

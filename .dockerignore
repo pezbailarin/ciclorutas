@@ -37,3 +37,11 @@ data-backup-*/
 !performance.py
 
 !system_service.py
+
+!immich_config.py
+
+!mobvoi_probe.py
+
+!mobvoi_config.py
+
+!mobvoi_service.py

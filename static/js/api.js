@@ -5,7 +5,7 @@
       const headers = new Headers(options.headers || {});
       if (!['GET','HEAD','OPTIONS'].includes((options.method || 'GET').toUpperCase())) headers.set('X-CSRF-Token', document.querySelector('meta[name="csrf-token"]')?.content || '');
       let response;
-      const retry=(options.method||'GET').toUpperCase()==='GET' && /^\/api\/(routes(?:[/?]|$)|bikes(?:[/?]|$)|poi(?:[/?]|$))/.test(url);
+      const retry=(options.method||'GET').toUpperCase()==='GET' && /^\/api\/(routes(?:[/?]|$)|bikes(?:[/?]|$)|poi(?:[/?]|$)|immich\/status(?:[?]|$)|settings\/immich(?:[?]|$))/.test(url);
       for(let attempt=0;;attempt++){
         try{response=await fetch(url,{...options,headers});break;}
         catch(e){if(!retry||attempt>=2||options.signal?.aborted||!(e instanceof TypeError))throw e;await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));}

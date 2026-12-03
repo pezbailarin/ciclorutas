@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+require('../static/js/direction-arrows.js');
+const calc=globalThis.Ciclorutas.directionMarkers;
+const pts=a=>a.map(([x,y])=>({x,y}));
+assert.equal(calc(pts([[0,0],[400,0]]))[0].angle,0);
+assert.equal(Math.abs(calc(pts([[400,0],[0,0]]))[0].angle),180);
+assert.ok(Math.abs(calc(pts([[0,0],[145,0],[153,0],[146,2],[155,0],[400,0]]))[0].angle)<20);
+const bend=calc(pts([[0,0],[150,0],[150,150],[150,300]]));
+assert.ok(bend.every(a=>Math.abs(a.angle)<15||Math.abs(a.angle-90)<15));
+assert.deepEqual(calc(pts([[0,0],[0,0]])),[]);
+assert.ok(calc(pts([[0,0],[300,0],[300,8],[0,8]])).some(a=>Math.abs(a.angle)>160));
+console.log('Flechas: OK');

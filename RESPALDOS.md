@@ -29,3 +29,10 @@ El script de host comprueba el montaje antes de escribir, verifica SHA-256 de la
 Conserva por separado el código del proyecto y `.env` (si utilizas configuración personalizada). Instala la versión 3.6.3 o posterior en el nuevo equipo siguiendo [README](README.md), copia un respaldo completo posterior a la migración a `backups/` y ejecuta `./restore.sh`. No necesitas onelap-fit-export. Vuelve a vincular Onelap desde Configuración si quieres seguir sincronizando. Si el respaldo contiene un hash de administrador guardado desde Configuración, se restaura esa contraseña; en caso contrario, se usa el hash de `.env` o se genera una contraseña de arranque. Comprueba que Docker muestra el servicio healthy y abre rutas con fotos y anotaciones. GitHub solo conserva el código; no sustituye los respaldos de datos.
 
 Las fichas de bicicletas, fotografías de sus fichas, historial de gastos, asignaciones y asociaciones de sensores se guardan en SQLite y se incluyen en el respaldo.
+
+
+Desde 3.8.2, `backups/.last-success.json` registra la última ejecución completa sin advertencias de fotos ausentes y con copia externa correcta si está configurada. No forma parte del archivo comprimido. Las carpetas completas conservadas por restore.sh pueden contener credenciales originales; no confundirlas con los respaldos comprimidos portables.
+
+Desde 3.8.2.3, las copias comprimidas tampoco incluyen `data/.immich-config` ni `data/.immich-key`. Será necesario volver a configurar Immich tras restaurar, salvo que permanezcan sus variables heredadas en `.env`. Las carpetas íntegras anteriores a una restauración pueden conservar estos archivos locales; deben protegerse igual que `data/`.
+
+Mobvoi: `.mobvoi-config` y `.mobvoi-key` se guardan localmente con permisos 0600 y se excluyen de los backups comprimidos. Las carpetas completas previas a una restauración pueden conservar ambos archivos; deben protegerse igual que el directorio de datos. El diagnóstico no devuelve el token ni descarga TCX. Los originales TCX importados y el registro de importaciones se incluyen en las copias; la caché regenerable de intervalos se excluye.

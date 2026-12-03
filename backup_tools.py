@@ -130,7 +130,7 @@ def backup():
                     # No credential ciphertext or encryption key in portable backups.
                     dst.execute('PRAGMA secure_delete=ON')
                     dst.execute('UPDATE onelap_config SET credentials=NULL')
-                for table in ('cache','route_overview','route_summary','fit_hash','activity_fingerprints'):
+                for table in ('cache','route_overview','route_summary','fit_hash','activity_fingerprints','mobvoi_intervals'):
                     if table in tables: dst.execute('DELETE FROM '+table)
             dst.execute('VACUUM')
         files = {str(p.relative_to(stage)):digest(p) for p in (stage/'data').rglob('*') if p.is_file()}
@@ -145,6 +145,13 @@ def backup():
     for old in sorted(BACKUPS.glob(PATTERN),reverse=True)[KEEP:]:
         old.unlink();print(f'Copia antigua eliminada: {old.name}')
     external_copy(final)
+    if not missing:
+        # Publish only after successful verification and configured external copy.
+        marker=BACKUPS/'.last-success.json'
+        with tempfile.NamedTemporaryFile(mode='w',dir=BACKUPS,delete=False) as f:
+            json.dump({'name':final.name,'completed':datetime.datetime.now(datetime.timezone.utc).timestamp()},f)
+            temp=Path(f.name)
+        os.replace(temp,marker)
     if missing: print(f'Copia realizada con advertencias: {len(missing)} fotos ausentes',file=sys.stderr)
     else: print('Copia correcta.')
 
@@ -198,7 +205,7 @@ def compose(*args):
 def restore():
     archives=sorted(BACKUPS.glob(PATTERN),reverse=True)
     if not archives: raise ValueError('No hay copias en backups/')
-    print('Se verificará la copia, se detendrá Ciclorutas y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nSe restauran los originales incluidos en la copia. Las copias anteriores a 3.6.3 pueden no contener los FIT externos. Endurain, Immich y .env no se modifican. Deberás vincular Onelap nuevamente.')
+    print('Se verificará la copia, se detendrá Ciclorutas y se sustituirá data/.\nLa carpeta actual se conservará íntegra en backups/.\nSe restauran los originales incluidos en la copia. Las copias anteriores a 3.6.3 pueden no contener los FIT externos. Endurain, Immich y .env no se modifican. Deberás vincular Onelap e Immich nuevamente (Immich puede recuperar la configuración heredada si sigue en .env).')
     for i,p in enumerate(archives,1): print(f'{i}. {p.name} ({p.stat().st_size/1048576:.1f} MiB)')
     choice=input('Número de copia (Enter cancela): ').strip()
     if not choice:return

@@ -811,8 +811,8 @@ button:disabled,select:disabled,input:disabled{cursor:default}
 #settingsDialog{width:min(600px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto}
 .onelap-settings{display:grid;gap:12px;padding:4px 2px 12px}
 .onelap-settings h3,.onelap-settings p,.onelap-settings dl{margin:0}
-#onelapForm{display:grid;gap:8px}
-#onelapForm input:not([type=checkbox]),#onelapForm select{width:100%;min-width:0;box-sizing:border-box}
+#onelapForm,#immichConfigForm{display:grid;gap:8px}
+#onelapForm input:not([type=checkbox]),#onelapForm select,#immichConfigForm input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box}
 .onelap-checks{display:grid;gap:8px;margin:6px 0}
 .onelap-checks label{display:flex;align-items:center;gap:8px}
 .onelap-actions{display:flex;flex-wrap:wrap;gap:8px}
@@ -917,3 +917,72 @@ button:disabled,select:disabled,input:disabled{cursor:default}
 .right .route-actions button{min-width:0;min-height:38px;padding:6px}
 .right .annotation-box{margin-top:10px}
 @media (pointer:coarse){.right .activity-name,.right .activity-meta .route-bike-trigger{min-height:40px}.right .route-actions button{min-height:44px}.activity-edit-actions button{min-height:40px}}
+
+/* 3.8.2: stable numeric alignment in diagnostics. */
+.system-details dd, #systemBackupAge, #systemDemoStatus { font-variant-numeric: tabular-nums; }
+dialog :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* 3.8.2.1: compact integration cards, scoped to settings. */
+#settingsLinks .integration-list{display:grid;gap:10px}
+#settingsLinks .integration-card{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;background:var(--surface)}
+.integration-head{display:flex;align-items:center;gap:10px;min-width:0}
+.integration-head h3{font-size:16px;margin:0}.integration-head .subtitle{font-size:12px;margin:2px 0 0}
+.integration-icon{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:10px;background:var(--green-soft);color:var(--green)}
+.integration-icon svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.integration-state{font-size:13px;font-weight:600;overflow-wrap:anywhere;display:flex;align-items:center;gap:7px}
+.integration-state:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.integration-state[data-state=ok]:before{background:var(--green)}.integration-state[data-state=error]:before{background:var(--danger)}.integration-state[data-state=pending]:before{background:#d49a32}
+.integration-details{border-top:1px solid var(--line);padding-top:7px;min-width:0}.integration-details summary{cursor:pointer;font-size:13px;padding:4px 0;color:var(--text)}.integration-details[open] summary{margin-bottom:8px}.integration-details .onelap-actions{margin-top:8px}
+#settingsLinks .integration-card .subtitle{overflow-wrap:anywhere}#settingsLinks .onelap-actions button{min-height:36px;font-size:13px}
+@media(max-width:480px){#settingsLinks .integration-card{padding:10px}.settings-tabs button{font-size:12px}}
+/* Integrations: avoid inheriting the global application header. */
+#settingsDialog #settingsLinks .integration-card{padding:10px;gap:7px}
+#settingsLinks .integration-head{height:auto;padding:0;background:transparent;color:var(--text);border:0;gap:9px}
+#settingsLinks .integration-head h3{color:var(--text);font-size:15px}
+#settingsLinks .integration-head .subtitle{color:var(--muted);font-size:12px}
+#settingsLinks .integration-last{font-size:12px;font-variant-numeric:tabular-nums;line-height:1.35}
+#settingsLinks .integration-actions{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:7px}
+#settingsLinks .integration-actions button{min-height:36px;font-size:13px;padding:6px;white-space:normal}
+#settingsLinks .integration-config{border-top:1px solid var(--line);padding-top:7px;display:grid;gap:7px;min-width:0}
+#settingsLinks .integration-config>.integration-details:first-child{border-top:0;padding-top:0}
+#settingsLinks .integration-toggle[aria-expanded=true]{background:var(--green-soft);color:var(--text)}
+#settingsLinks #mobvoiSchema{width:100%;box-sizing:border-box;font-size:12px}
+
+/* Explicit state colours, scoped above generic dialog styles. */
+#settingsDialog .integration-state[data-state="pending"]::before{background:#eab308}
+#settingsDialog .integration-state[data-state="error"]::before{background:#dc2626}
+#settingsDialog .integration-state[data-state="neutral"]::before{background:#9ca3af}
+#settingsDialog .mobvoi-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#settingsDialog .mobvoi-dates input{min-width:0;width:100%;box-sizing:border-box}
+#settingsDialog .mobvoi-presets{display:flex;gap:6px;flex-wrap:wrap}
+#settingsDialog .mobvoi-presets button{flex:1;padding:6px 8px;min-height:32px}
+
+#settingsDialog .settings-message[data-state=pending]{color:var(--warning);border-color:#eab308;background:var(--panel)}
+
+#settingsDialog .mobvoi-rows{overflow-x:auto;max-width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+#settingsDialog .mobvoi-rows table{border-collapse:collapse;width:100%}
+#settingsDialog .mobvoi-rows th,#settingsDialog .mobvoi-rows td{padding:6px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+
+#settingsDialog label.settings-inline-check{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:28px;cursor:pointer}
+#settingsDialog label.settings-inline-check input[type=checkbox]{appearance:auto;width:17px;height:17px;min-width:17px;min-height:0;flex:0 0 17px;margin:0;padding:0;accent-color:var(--green)}
+#settingsDialog .system-section-title{margin-top:16px}
+#settingsDialog .mobvoi-rows td:last-child{white-space:normal;min-width:100px}
+#settingsDialog .mobvoi-rows tr[data-status=eligible]{color:#15803d;font-weight:650}
+#settingsDialog .mobvoi-rows tr[data-status=discarded]{color:var(--muted)}
+#settingsDialog .mobvoi-rows tr[data-status=error]{color:var(--danger)}
+#settingsDialog .mobvoi-rows tr[data-status=imported]{color:var(--green);font-weight:600}
+#settingsDialog .integration-state[data-state=ok]::before{background:#16a34a}
+
+[data-theme=dark] #settingsDialog .mobvoi-rows tr[data-status=eligible]{color:#4ade80}
+
+#settingsDialog .mobvoi-rows th,#settingsDialog .mobvoi-rows td{border-color:var(--line)}
+@media(max-width:600px){
+ #settingsDialog .mobvoi-rows table,#settingsDialog .mobvoi-rows tbody{display:block;width:100%}
+ #settingsDialog .mobvoi-rows thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #settingsDialog .mobvoi-rows tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;padding:7px 0;border-bottom:1px solid var(--line)}
+ #settingsDialog .mobvoi-rows td{border:0;padding:0;white-space:normal;min-width:0}
+ #settingsDialog .mobvoi-rows td:nth-child(1){grid-column:1;grid-row:1}
+ #settingsDialog .mobvoi-rows td:nth-child(2){grid-column:2;grid-row:1;text-align:right;font-weight:600}
+ #settingsDialog .mobvoi-rows td:nth-child(3){grid-column:2;grid-row:2;text-align:right}
+ #settingsDialog .mobvoi-rows td:last-child{grid-column:1;grid-row:2;min-width:0}
+}

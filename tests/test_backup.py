@@ -53,6 +53,22 @@ class BackupTests(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.data/'map.sqlite')) as db, db:
             db.execute("UPDATE route_notes SET note='newer'")
 
+    def test_bootstrap_excluded_and_success_marker(self):
+        (self.data/'.admin-password').write_text('plaintext-fixture')
+        (self.data/'.session-key').write_text('secret-fixture')
+        archive=self.archive()
+        with tarfile.open(archive) as tar:
+            self.assertNotIn('data/.admin-password',tar.getnames())
+            self.assertNotIn('data/.session-key',tar.getnames())
+        marker=json.loads((self.backups/'.last-success.json').read_text())
+        self.assertEqual(marker['name'],archive.name)
+    def test_integration_credentials_excluded(self):
+        for name in ('.immich-config','.immich-key','.mobvoi-config','.mobvoi-key'):
+            (self.data/name).write_bytes(b'private fixture')
+        with tarfile.open(self.archive()) as tar:
+            for name in ('.immich-config','.immich-key','.mobvoi-config','.mobvoi-key'):
+                self.assertNotIn('data/'+name,tar.getnames())
+
     def test_backup_keeps_data_and_discards_only_caches(self):
         dest,count = self.extract(self.archive())
         self.assertEqual(count,1)

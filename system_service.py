@@ -101,11 +101,18 @@ class SystemService:
                 if p.is_file() and not p.is_symlink(): backups.append({'name':p.name,'bytes':p.stat().st_size,'mtime':p.stat().st_mtime})
             except OSError: continue
         backups.sort(key=lambda x:x['name'],reverse=True)
+        last_success=None
+        try:
+            marker=json.loads((self.backup_dir/'.last-success.json').read_text())
+            if any(b['name']==marker['name'] for b in backups):
+                age=max(0,int(time.time()-float(marker['completed'])))
+                last_success={'name':marker['name'],'age_seconds':age,'stale':age>36*3600}
+        except (OSError,ValueError,TypeError,KeyError,OverflowError): pass
         db_bytes=0
         for p in (self.data/'map.sqlite',self.data/'map.sqlite-wal',self.data/'map.sqlite-shm'):
             try: db_bytes+=p.stat().st_size
             except FileNotFoundError: pass
-        return {'version':self.version,'uptime_seconds':int(time.monotonic()-self.started),'disk':{'total':disk.total,'free':disk.free},'folders':folders,'database_bytes':db_bytes,'counts':counts,'backups':backups[:7],'backup_count':len(backups),'backup_visible':self.backup_dir.is_dir(),'job':self.status()}
+        return {'version':self.version,'uptime_seconds':int(time.monotonic()-self.started),'disk':{'total':disk.total,'free':disk.free},'folders':folders,'database_bytes':db_bytes,'counts':counts,'backups':backups[:7],'backup_count':len(backups),'last_success':last_success,'backup_visible':self.backup_dir.is_dir(),'job':self.status()}
 
     def start(self,action):
         if action not in ('analyze','optimize'): raise ValueError('Operación inválida')

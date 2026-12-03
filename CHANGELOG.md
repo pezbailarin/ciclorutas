@@ -1,3 +1,64 @@
+# 3.8.3
+
+- Mobvoi: cliente nativo de sincronización manual y diaria opcional; OnelapFit se sincroniza primero si está vinculado. Código 3 confirmado, distancia en metros y tiempo en movimiento en milisegundos.
+- Filtros estrictos antes de solicitar TCX: ciclismo, al menos 15 km, intervalo válido sin solapamiento con originales locales, identificador no importado. Se repiten bajo el bloqueo de publicación. Validación del TCX y registro persistente de identificadores importados. Caché de intervalos para evitar reprocesar originales.
+- Integraciones: listado de ciclismo con valores formateados y motivo de descarte, verde para candidatos, gris para descartes y rojo para errores. Estado de conexión validado persistente e independiente de las consultas parciales.
+- Sistema: checkbox de demo alineado, separación de apartados, texto breve y resultado de análisis de optimización fotográfica más claro.
+- No se modifica la cartografía, la red Docker ni los servicios externos. La conexión y descarga TCX reales quedan pendientes de validación.
+
+# 3.8.2.8
+
+- Mobvoi: credenciales persistentes cifradas localmente, guardado y desvinculación desde Integraciones. No se devuelve el token al navegador ni se incluye en el backup comprimido.
+- Tabla de diagnóstico con fechas, códigos, distancia y tiempo brutos, conversiones provisionales y solapamiento orientativo con las actividades locales. Hasta 100 páginas y presupuesto de consulta de 65 segundos; se indican resultados parciales. Sin descargas TCX.
+
+# 3.8.2.7
+
+- Mobvoi: lectura de start_at/end_at en segundos o milisegundos, diagnóstico agregado de motion_code y etiquetas deportivas reconocibles, comprobaciones de intervalo y unidades sin asumir metros. Consultas parciales en amarillo. Sin descargas TCX. Se mantienen los límites de paginación; no se presupone orden cronológico.
+
+# 3.8.2.6
+
+- Mobvoi: intervalo de fechas y accesos de 7/30/90 días, paginación limitada y reducción automática del tamaño de página. Diagnóstico de ciclismo con recuentos, sin TCX ni credenciales persistentes. Se indica si la consulta es parcial.
+- Indicadores de estado con colores explícitos y mayor especificidad CSS.
+- Los filtros definitivos de distancia y solapamiento siguen pendientes de confirmar los metadatos.
+
+# 3.8.2.5
+
+- Diagnóstico Mobvoi por fase y código seguro, sin registrar credenciales ni descargar TCX.
+- Cabeceras de consulta alineadas con el cliente de referencia.
+- Reintentos limitados de estado Immich y mensajes de conexión en español.
+- Indicadores amarillos pendientes y rojos en caso de fallo.
+
+# 3.8.2.4
+
+- Tarjetas de integraciones homogéneas y compactas: cabeceras sin estilos globales, acción y configuración plegable, estado y fecha española.
+- Diagnóstico Mobvoi de solo lectura: consulta una página de metadatos, muestra nombres y tipos de campos sin valores ni credenciales. No guarda token ni descarga TCX. La sincronización completa sigue pendiente para 3.8.3.
+
+# 3.8.2.3
+
+- Immich configurable desde Integraciones: dirección, clave API, habilitación y prueba de búsqueda. Migración de variables de entorno a un archivo cifrado con Fernet; configuración y clave local excluidas del backup portable. No se devuelven claves al navegador ni se siguen redirecciones HTTP en las peticiones de Immich.
+- Flechas de dirección: cálculo sobre una ventana de 48 píxeles de recorrido, desplazamiento limitado a 36 píxeles cuando mejora la orientación y omisión en curvas ambiguas. Sin cambios en los trazados, animaciones ni motores cartográficos.
+- Pruebas de cifrado, migración, exclusión de secretos, acceso de administrador y orientación de flechas.
+- Requisito para 3.8.3: Mobvoi exclusivamente como respaldo de ciclismo de al menos 15 km, sin solapamiento temporal con ninguna actividad existente; filtro obligatorio antes de descargar el TCX. No implementado en esta versión.
+
+# 3.8.2.2
+
+- Corrige la prueba de aislamiento de la demo: compara todos los ajustes persistentes antes y después de las operaciones de demostración, incluidos los ajustes de activación. Sin cambios funcionales.
+
+# 3.8.2.1
+
+- Configuración → Integraciones: tarjetas compactas de OnelapFit e Immich, opciones avanzadas plegables y estado de búsqueda de fotos.
+- Se conserva la configuración de Immich en .env y el diálogo de búsqueda existente.
+
+# 3.8.2
+
+- Demo desactivada por defecto, control exclusivo del administrador desde Sistema, dos sesiones reservadas, caducidad de 30 minutos y revocación al desactivar.
+- Elimina la contraseña inicial cuando existe un hash persistido o configurado; conserva el acceso de arranque hasta el cambio de contraseña.
+- Separa los límites de intentos demo y administrador; no confía en cabeceras de proxy. Puerto y cookies sin cambios de configuración.
+- CSP de diagnóstico (Report-Only), no bloqueante. Conserva todos los mapas.
+- Registro atómico de la última copia correcta, advertencia a las 36 horas; retención sin cambios.
+- Etiquetas accesibles, foco de retorno en Configuración, errores de acceso anunciados y cifras tabulares en Sistema.
+- Pruebas de regresión para demo, contraseña inicial y respaldo. Sin cambios en rutas, estadísticas ni cartografía.
+
 # 3.8.1.3
 
 - Dibuja el contorno negro y los segmentos coloreados de la actividad en un único Canvas, en ese orden, para evitar que se transformen o redibujen en fotogramas distintos durante el zoom. Conserva el zoom animado y las protecciones MapLibre.

@@ -82,6 +82,28 @@ class AppTests(unittest.TestCase):
             self.assertLessEqual(sum(map(len,fit_data._cache.values())),30000)
             fit_data.read_fit_messages(paths[1]);self.assertEqual(reader.call_count,5)
 
+    def test_immich_admin_config(self):
+        self.m.app.config['TEST_AUTH_BYPASS']=False
+        self.assertEqual(self.client.get('/api/settings/immich').status_code,401)
+        with self.client.session_transaction() as session:
+            session['role']='admin'; session['csrf']='fixture-csrf'
+        headers={'X-CSRF-Token':'fixture-csrf'}
+        data={'url':'http://host.docker.internal:2283','key':'private-fixture','enabled':True}
+        self.assertEqual(self.client.put('/api/settings/immich',json=data).status_code,403)
+        with patch.object(self.m.immich_config,'request',return_value=b'{"assets":{"items":[]}}'):
+            self.assertEqual(self.client.post('/api/settings/immich/test',json=data,headers=headers).status_code,200)
+        self.assertFalse(self.client.get('/api/settings/immich').get_json()['has_key'])
+        res=self.client.put('/api/settings/immich',json=data,headers=headers)
+        self.assertEqual(res.status_code,200)
+        self.assertTrue(res.get_json()['enabled'])
+        self.assertNotIn('private-fixture',res.get_data(as_text=True))
+        self.assertNotIn('private-fixture',self.client.get('/api/settings/immich').get_data(as_text=True))
+        self.assertTrue(self.client.get('/api/immich/status').get_json()['enabled'])
+        data.update(key='',enabled=False)
+        self.assertEqual(self.client.put('/api/settings/immich',json=data,headers=headers).status_code,200)
+        self.assertFalse(self.client.get('/api/immich/status').get_json()['enabled'])
+        self.assertEqual(self.client.post('/api/immich/sync',json={},headers=headers).status_code,503)
+
     def test_system_api_and_cached_listing(self):
         self.assertEqual(self.client.get('/api/settings/system').status_code,200)
         self.assertEqual(self.client.get('/api/settings/system').get_json()['version'],self.m.VERSION)
@@ -107,6 +129,30 @@ class AppTests(unittest.TestCase):
             self.assertEqual(after['id'],before['id']);self.assertEqual(after['added_at'],before['added_at'])
             self.assertEqual(after['name'],'Conservar título');self.assertEqual(after['note'],'Conservar nota')
             self.assertTrue(after['poi_text_only']);self.assertEqual(self.m.all_route_files()[self.rid],self.root/'data/fits/test.fit')
+
+    def test_mobvoi_api_validation_and_queue(self):
+        c=self.client; path='/api/settings/mobvoi'
+        self.assertFalse(c.get(path).get_json()['has_token'])
+        token='private-test-token-123456789'
+        r=c.put(path,json={'account':'1234','token':token,'auto':False})
+        self.assertEqual(r.status_code,200);self.assertFalse(r.get_json()['validated'])
+        self.assertNotIn(token,c.get(path).get_data(as_text=True))
+        with patch.object(self.m.mobvoi,'list',return_value={'complete':False,'downloads':0,'activity_rows':[]}):
+            r=c.post(path+'/probe',json={'account':'1234','token':'','from':'2026-11-01','to':'2026-12-01'})
+            self.assertEqual(r.status_code,200)
+        self.assertTrue(c.get(path).get_json()['validated'])
+        self.assertEqual(c.post(path+'/sync',json={'from':'2026-12-02','to':'2026-11-01'}).status_code,400)
+        self.assertEqual(c.post(path+'/sync',json={'from':'2026-11-01','to':'2026-12-01'}).status_code,202)
+        self.assertEqual(c.post(path+'/sync',json={'from':'2026-11-01','to':'2026-12-01'}).status_code,409)
+        self.assertEqual(c.delete(path).status_code,409)
+        with patch.object(self.m.mobvoi,'sync',return_value={'complete':True,'failed':0,'downloads':0,'imported':0,'activity_rows':[]}):
+            self.m.mobvoi.tick()
+        self.assertFalse(c.get(path).get_json()['pending'])
+        self.assertTrue(c.get(path).get_json()['last_success'])
+        self.assertEqual(c.delete(path).status_code,200)
+        self.assertFalse(c.get(path).get_json()['has_token'])
+        self.m.app.config['TEST_AUTH_BYPASS']=False
+        self.assertEqual(c.get(path).status_code,401)
 
     def test_onelap_api_and_auth(self):
         c=self.client
@@ -160,6 +206,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(c.get('/api/records').status_code,401)
         self.assertEqual(c.get('/api/gpx/'+self.rid).status_code,401)
         self.assertEqual(c.get('/api/comparisons/'+self.rid+'/profile').status_code,401)
+        with sqlite3.connect(self.root/'data/map.sqlite') as conn: conn.execute("INSERT OR REPLACE INTO user_settings VALUES ('demo_enabled','1')")
         c.get('/login')
         with c.session_transaction() as session: token=session['csrf']
         self.assertEqual(c.post('/login',data={'username':'demo','password':'demo','csrf_token':token}).status_code,302)

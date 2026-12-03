@@ -60,6 +60,15 @@ class SystemTests(unittest.TestCase):
         self.assertIsNone(optimized(picture((300,200)),'poi'));self.add();new=picture((100,100))
         with self.db() as c:c.execute('UPDATE bikes SET photo=? WHERE id=?',(new,'bike'))
         self.assertFalse(self.s.replace('bike','bike',self.raw,new));self.assertEqual(self.s.read('bike','bike'),new)
+    def test_backup_age(self):
+        import time
+        name='ciclorutas-backup-20260101.tar.gz'
+        (self.root/'backups'/name).write_bytes(b'test')
+        marker=self.root/'backups/.last-success.json'
+        marker.write_text(json.dumps({'name':name,'completed':time.time()-37*3600}))
+        self.assertTrue(self.s.diagnostics()['last_success']['stale'])
+        marker.write_text(json.dumps({'name':name,'completed':time.time()-60}))
+        self.assertFalse(self.s.diagnostics()['last_success']['stale'])
     def test_diagnostics_no_secret_values(self):
         self.add()
         with self.db() as c:c.execute('INSERT INTO user_settings VALUES (?,?)',('password_hash','secret'))

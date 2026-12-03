@@ -18,7 +18,8 @@ def private_file(path, generate):
 
 def install(app, data, version):
     app.secret_key = private_file(data / '.session-key', lambda: secrets.token_hex(32))
-    password_hash = os.environ.get('CICLORUTAS_ADMIN_PASSWORD_HASH') or generate_password_hash(private_file(data / '.admin-password', lambda: secrets.token_urlsafe(24)))
+    bootstrap = data / '.admin-password'
+    password_hash = os.environ.get('CICLORUTAS_ADMIN_PASSWORD_HASH')
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.environ.get('CICLORUTAS_SECURE_COOKIE','0')=='1', PERMANENT_SESSION_LIFETIME=3600*12)
     # Store only a password hash, never the cleartext password. The original
     # environment/file credential remains the bootstrap until a change is saved.
@@ -33,7 +34,16 @@ def install(app, data, version):
     def put_setting(key,value):
         with closing(settings_db()) as conn, conn:
             conn.execute('INSERT OR REPLACE INTO user_settings VALUES (?,?)',(key,value))
+    def cleanup_bootstrap():
+        try: bootstrap.unlink(missing_ok=True)
+        except OSError: app.logger.warning('No se pudo eliminar la contraseña inicial; revisa permisos de data')
+    if get_setting('password_hash') or password_hash:
+        cleanup_bootstrap()
+    else:
+        password_hash = generate_password_hash(private_file(bootstrap, lambda: secrets.token_urlsafe(24)))
     def current_hash(): return get_setting('password_hash',password_hash)
+    def demo_enabled(): return get_setting('demo_enabled','0') == '1'
+    def demo_revision(): return get_setting('demo_revision','')
     def password_revision(): return hashlib.sha256(current_hash().encode()).hexdigest()
     demos = {}; lock = threading.RLock(); attempts = {}
 
@@ -42,7 +52,7 @@ def install(app, data, version):
         return session['csrf']
 
     @app.context_processor
-    def context(): return {'csrf_token': csrf(), 'demo_mode': session.get('role')=='demo'}
+    def context(): return {'csrf_token': csrf(), 'demo_mode': session.get('role')=='demo', 'demo_enabled': demo_enabled()}
 
     def valid_csrf():
         token = request.headers.get('X-CSRF-Token') or request.form.get('csrf_token','')
@@ -50,7 +60,26 @@ def install(app, data, version):
 
     def discard(key):
         item = demos.pop(key, None)
-        if item: item[0].cleanup()
+        if item and item[0] is not None: item[0].cleanup()
+
+    def expire_demos():
+        now=time.monotonic()
+        for k,item in list(demos.items()):
+            if now-item[2]>1800: discard(k)
+
+    @app.route('/api/settings/system/demo', methods=['GET','PUT'])
+    def demo_settings():
+        with lock:
+            expire_demos()
+            if request.method=='PUT':
+                body=request.get_json(silent=True)
+                if not isinstance(body,dict) or set(body)!={'enabled'} or type(body['enabled']) is not bool:
+                    return jsonify(error='Estado de demo inválido'),400
+                if body['enabled'] != demo_enabled():
+                    with closing(settings_db()) as conn, conn:
+                        conn.executemany('INSERT OR REPLACE INTO user_settings VALUES (?,?)', [('demo_enabled','1' if body['enabled'] else '0'),('demo_revision',secrets.token_hex(16))])
+                    for key in list(demos): discard(key)
+            return jsonify(enabled=demo_enabled(),active=len(demos),limit=2,idle_minutes=30)
 
     @app.route('/login', methods=['GET','POST'])
     def login():
@@ -63,17 +92,23 @@ def install(app, data, version):
                 return render_template('login.html',error='El formulario ha caducado. Introduce de nuevo tus credenciales.',version=version),403
             user=request.form.get('username',''); password=request.form.get('password','')
             with lock:
-                now=time.monotonic(); ip=request.remote_addr or 'unknown'
+                now=time.monotonic(); ip=(request.remote_addr or 'unknown', 'demo' if user=='demo' else 'admin')
                 for key, value in list(attempts.items()):
                     if now-value[0]>300: attempts.pop(key,None)
                 start,count=attempts.get(ip,(now,0))
                 if count>=10: return render_template('login.html',error='Demasiados intentos. Prueba en cinco minutos.',version=version),429
                 if len(attempts)>=2048 and ip not in attempts: return 'Demasiados intentos',429
                 attempts[ip]=(start,count+1)
-                role = 'demo' if user=='demo' and password=='demo' else ('admin' if user=='admin' and len(password)<=1024 and check_password_hash(current_hash(),password) else None)
+                role = 'demo' if demo_enabled() and user=='demo' and password=='demo' else ('admin' if user=='admin' and len(password)<=1024 and check_password_hash(current_hash(),password) else None)
                 if role:
-                    attempts.pop(ip,None); discard(session.get('demo_id')); session.clear(); session.permanent=True; session['role']=role; csrf()
-                    if role=='demo': session['demo_id']=secrets.token_urlsafe(24)
+                    expire_demos()
+                    if role=='demo' and len(demos)>=2 and session.get('demo_id') not in demos:
+                        return render_template('login.html',error='Demostración ocupada. Inténtalo más tarde.',version=version),503
+                    if role=='admin': attempts.pop(ip,None)
+                    discard(session.get('demo_id')); session.clear(); session.permanent=True; session['role']=role; csrf()
+                    if role=='demo':
+                        session['demo_id']=secrets.token_urlsafe(24); session['demo_revision']=demo_revision()
+                        demos[session['demo_id']]=(None,None,now)
                     else: session['password_revision']=password_revision()
                     return redirect('/')
             error='Usuario o contraseña incorrectos'
@@ -87,11 +122,11 @@ def install(app, data, version):
 
     def demo_app(key):
         now=time.monotonic()
-        for k,item in list(demos.items()):
-            if now-item[2]>3600: discard(k)
-        if key in demos:
-            tmp, instance,_=demos[key]; demos[key]=(tmp,instance,now); return instance
-        if len(demos)>=8: abort(503,'Demasiadas sesiones de demostración')
+        expire_demos()
+        if key not in demos: abort(401,'La sesión de demostración ha caducado')
+        tmp, instance,_=demos[key]
+        if instance is not None:
+            demos[key]=(tmp,instance,now); return instance
         tmp=tempfile.TemporaryDirectory(prefix='ciclorutas-demo-'); root=Path(tmp.name)
         for name in ('data','fits','history'): (root/name).mkdir()
         try:
@@ -104,7 +139,7 @@ def install(app, data, version):
             seed(module,root)
             demos[key]=(tmp,instance,now); return instance
         except Exception:
-            tmp.cleanup(); raise
+            tmp.cleanup(); discard(key); raise
 
     @app.before_request
     def guard():
@@ -119,11 +154,18 @@ def install(app, data, version):
             return redirect('/login')
         if request.method not in ('GET','HEAD','OPTIONS') and not valid_csrf(): return jsonify(error='Token CSRF inválido'),403
         if session['role']=='demo':
-            if request.path == '/api/settings/goals': return None
-            if request.path.startswith('/api/settings'):
-                if request.method not in ('GET','HEAD','OPTIONS') or request.path!='/api/settings': return jsonify(error='No disponible en la cuenta de demostración'),403
-                return jsonify(profile={'name':'Demo'},appearance={},avatar=False,demo=True)
             with lock:
+                expire_demos()
+                key=session.get('demo_id')
+                if not demo_enabled() or session.get('demo_revision')!=demo_revision() or key not in demos:
+                    session.clear()
+                    if request.path.startswith('/api/'): return jsonify(error='La demostración está desactivada o ha caducado'),401
+                    return redirect('/login')
+                tmp,instance,_=demos[key]; demos[key]=(tmp,instance,time.monotonic())
+                if request.path == '/api/settings/goals': return None
+                if request.path.startswith('/api/settings'):
+                    if request.method not in ('GET','HEAD','OPTIONS') or request.path!='/api/settings': return jsonify(error='No disponible en la cuenta de demostración'),403
+                    return jsonify(profile={'name':'Demo'},appearance={},avatar=False,demo=True)
                 # Fully consume the response before releasing the temporary workspace lock.
                 response=Response.from_app(demo_app(session['demo_id']),request.environ,buffered=True)
                 response.headers.pop('Set-Cookie',None)
@@ -222,11 +264,12 @@ def install(app, data, version):
         if not all(isinstance(v,str) and len(v)<=1024 for v in (old,new,repeat)) or len(new)<10 or new!=repeat: return jsonify(error='La nueva contraseña debe tener al menos 10 caracteres y coincidir con la repetición'),400
         with lock:
             if not check_password_hash(current_hash(),old): return jsonify(error='Contraseña actual incorrecta'),403
-            put_setting('password_hash',generate_password_hash(new));session['password_revision']=password_revision()
+            put_setting('password_hash',generate_password_hash(new));session['password_revision']=password_revision();cleanup_bootstrap()
         return jsonify(ok=True)
 
     @app.after_request
     def headers(response):
+        response.headers['Content-Security-Policy-Report-Only']="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https:; font-src 'self' https: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
         response.headers['X-Content-Type-Options']='nosniff'
         response.headers['X-Frame-Options']='DENY'
         response.headers['Referrer-Policy']='strict-origin-when-cross-origin' if request.endpoint=='index' else 'no-referrer'

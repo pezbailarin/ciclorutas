@@ -34,3 +34,7 @@ En 3.8.1 se añade `verify_activity_header_browser.py`, prueba opcional sin red 
 En 3.8.1.2, `test_frontend.cjs` comprueba la animación vectorial con eventos simulados de Leaflet, la agrupación por fotograma, el redimensionamiento solo por cambio de tamaño y la retirada segura de capas. La fluidez y alineación de cartografía real requieren validación en navegador.
 
 En 3.8.1.3, `test_frontend.cjs` comprueba con dobles de Leaflet que el contorno y los segmentos coloreados se insertan en el mismo Canvas y en el orden correcto. La animación real requiere validación visual.
+
+En 3.8.3 `test_mobvoi_service.py` comprueba umbral, solapamiento, identificadores, datos incompletos, exclusión de descargas durante diagnóstico, validación e importación TCX sintéticos, caché y prioridad de OnelapFit. `test_app.py` incluye los nuevos endpoints y persistencia de validación. La prueba real de descarga y la interfaz requieren validación en la Raspberry.
+
+Prueba de interfaz opcional: `python tests/verify_settings_browser.py` (Playwright, Chromium y Jinja2; API simulada, sin conexión externa).
