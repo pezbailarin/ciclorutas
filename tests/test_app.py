@@ -71,6 +71,35 @@ class AppTests(unittest.TestCase):
     def listing(self,trash=False):
         return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
 
+    def test_planner_api_and_activity_isolation(self):
+        from test_planned_routes import GPX
+        base='/api/planned-routes'
+        before=self.listing(); records=self.client.get('/api/records').get_json()['results']; bikes=self.client.get('/api/bikes').get_json()
+        def upload(filename, preview=False):
+            return self.client.post(base+'/import',data={'file':(io.BytesIO(GPX),filename),'preview':'1' if preview else '0','modality':'Gravel'})
+        preview=upload('original.gpx',True);self.assertEqual(preview.status_code,200);self.assertFalse(preview.get_json()['duplicate']);self.assertEqual(self.client.get(base).get_json(),[])
+        res=upload('original.gpx');self.assertEqual(res.status_code,201);rid=res.get_json()['id'];url=base+'/'+rid
+        self.assertTrue(upload('renamed.gpx').get_json()['duplicate']);self.assertEqual(len(self.client.get(base).get_json()),1)
+        preview=upload('renamed.gpx',True);self.assertEqual(preview.status_code,200);self.assertTrue(preview.get_json()['duplicate']);self.assertFalse(preview.get_json()['deleted']);self.assertEqual(preview.get_json()['digest'],hashlib.sha256(GPX).hexdigest());self.assertNotIn('segments',preview.get_json())
+        self.assertEqual(self.client.get(url+'/original').data,GPX)
+        self.assertEqual(self.client.put(url,json={'name':'Editada','favorite':True,'tags':['Costa']}).status_code,200)
+        detail=self.client.get(url).get_json();self.assertEqual(detail['name'],'Editada');self.assertEqual(detail['modality'],'Gravel');self.assertEqual(detail['revision'],1)
+        self.assertEqual(self.client.get(url+'/original').data,GPX);self.assertEqual(self.client.get(url+'/gpx').data,GPX)
+        changed=[[[40,0,20],[40.002,0,25]]]
+        self.assertEqual(self.client.put(url+'/geometry',json={'revision':1,'segments':changed}).status_code,200)
+        self.assertIn(b'Editada',self.client.get(url+'/gpx').data);self.assertEqual(self.client.get(url+'/original').data,GPX)
+        self.assertEqual(self.client.put(url+'/geometry',json={'revision':1,'segments':changed}).status_code,409)
+        self.assertEqual(self.client.get(base+'/overview?ids='+rid).get_json()[0]['id'],rid)
+        self.assertEqual(self.client.delete(url+'?purge=1').status_code,409)
+        self.assertEqual(self.client.delete(url).status_code,200);self.assertEqual(self.client.get(base).get_json(),[]);self.assertEqual(self.client.get(base+'?trash=1').get_json()[0]['id'],rid)
+        self.assertTrue(upload('renamed.gpx').get_json()['deleted']);self.assertEqual(self.client.get(url+'/original').data,GPX)
+        self.assertEqual(self.client.put(url,json={'restore':True}).status_code,200);self.assertEqual(self.client.get(base).get_json()[0]['id'],rid)
+        self.assertEqual(self.listing(),before);self.assertEqual(self.client.get('/api/records').get_json()['results'],records);self.assertEqual(self.client.get('/api/bikes').get_json(),bikes)
+        self.assertNotIn(rid,self.m.all_route_files());self.assertEqual(self.client.get('/api/routes/'+rid).status_code,404)
+        self.assertEqual(self.client.delete(url).status_code,200);self.assertEqual(self.client.delete(url+'?purge=1').status_code,200);self.assertEqual(self.client.get(url+'/original').status_code,404)
+        with self.m.db() as conn:
+            for table in ('planned_routes','planned_route_originals','planned_route_revisions'):self.assertEqual(conn.execute('SELECT count(*) FROM '+table).fetchone()[0],0)
+
     def test_recent_fit_cache_is_bounded_and_reused(self):
         import fit_data
         paths=[self.root/'fits'/f'cache-{i}.fit' for i in range(4)]
@@ -204,6 +233,7 @@ class AppTests(unittest.TestCase):
         c=self.client
         self.assertEqual(c.get('/api/routes').status_code,401)
         self.assertEqual(c.get('/api/records').status_code,401)
+        self.assertEqual(c.get('/api/planned-routes').status_code,401)
         self.assertEqual(c.get('/api/gpx/'+self.rid).status_code,401)
         self.assertEqual(c.get('/api/comparisons/'+self.rid+'/profile').status_code,401)
         with sqlite3.connect(self.root/'data/map.sqlite') as conn: conn.execute("INSERT OR REPLACE INTO user_settings VALUES ('demo_enabled','1')")
@@ -213,6 +243,12 @@ class AppTests(unittest.TestCase):
         page=c.get('/');self.assertEqual(page.status_code,200);self.assertIn('No disponible en la cuenta de demostración',page.get_data(as_text=True))
         with c.session_transaction() as session: token=session['csrf']
         self.assertEqual(c.post('/api/bikes',json={'name':'test'}).status_code,403)
+        plans=c.get('/api/planned-routes').get_json();self.assertEqual(len(plans),3)
+        plan_url='/api/planned-routes/'+plans[0]['id']
+        self.assertEqual(c.put(plan_url,json={'name':'Demo editada'}).status_code,403)
+        self.assertEqual(c.put(plan_url,json={'name':'Demo editada'},headers={'X-CSRF-Token':token}).status_code,200)
+        self.assertEqual(c.get(plan_url).get_json()['name'],'Demo editada')
+        with self.m.db() as conn:self.assertEqual(conn.execute('SELECT count(*) FROM planned_routes').fetchone()[0],0)
         self.assertEqual(c.get('/api/onelap').status_code,403)
         self.assertEqual(c.get('/api/settings/system').status_code,403)
         self.assertEqual(c.post('/api/settings/system/photos',json={'action':'optimize'},headers={'X-CSRF-Token':token}).status_code,403)

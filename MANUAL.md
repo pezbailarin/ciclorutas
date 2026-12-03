@@ -128,3 +128,12 @@ En Configuración → Integraciones → Mobvoi → Configurar, conserva las cred
 Sincronizar ahora utiliza el intervalo seleccionado y sincroniza primero OnelapFit si está vinculado. Solo descarga ciclismo de 15 km o más, sin solapamiento temporal con ningún original existente y sin importación previa. Si los datos son insuficientes para descartar un solapamiento, no descarga. La sincronización diaria es opcional, desactivada inicialmente; al habilitarla y guardar, revisa los últimos siete días. El primer intento puede empezar tras unos segundos. Los TCX se conservan en data/imports y se respaldan junto a los otros originales. No modifica Ticwatch_analyzer ni fusiona actividades. Las incorporaciones posteriores de OnelapFit se gestionan con el sistema de duplicados existente.
 
 Las consultas están limitadas a 100 páginas y unos 65 segundos de listado, con reducción de tamaño de página si la respuesta supera 2 MiB. Una consulta parcial no certifica que se haya revisado todo el intervalo. El estado de la conexión es independiente del resultado. Para introducir credenciales usa una conexión de confianza, preferiblemente HTTPS. El token y la clave local quedan fuera de las copias comprimidas; las carpetas completas previas a una restauración pueden conservarlos.
+
+## Planificador (3.9.0)
+
+Selecciona Planificador junto a Actividades. Importa uno o varios GPX, revisa el resultado y confirma. Filtra por modalidad, distancia, ascenso, etiquetas o favoritos; selecciona una ruta para ver mapa, altura y detalles. Todas muestra las rutas filtradas. Edita la ficha o exporta el recorrido vigente; Original descarga el archivo intacto. La papelera permite recuperar rutas o eliminarlas definitivamente previa confirmación. Sin elevaciones completas no se estima el desnivel. Los recorridos no se contabilizan como actividades.
+
+En Actividades, pulsa la copa y un récord de tramo para ver sus extremos y su intervalo destacado.
+
+## Editor de recorridos (3.9.1.0)
+Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualmente, invertir, recortar, cerrar un circuito y cambiar su inicio, con deshacer/rehacer. Los cambios se guardan como revisiones independientes. Se puede editar el nombre desde la cabecera. Exportar GPX devuelve el original sin cambios mientras la geometría no se haya editado (incluido su nombre interno); tras editarla genera un GPX del recorrido vigente. Descargar GPX original conserva siempre los bytes originales. Los puntos manuales no tienen elevación conocida. BRouter se incorporará en una fase posterior.

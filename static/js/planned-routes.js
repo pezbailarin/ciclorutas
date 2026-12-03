@@ -1,0 +1,81 @@
+/* Independent planner catalogue. The host supplies the existing map and profile. */
+(function(C){'use strict';
+const base='/api/planned-routes', $=id=>document.getElementById(id);
+const num=(v,d=0)=>Number.isFinite(v)?v.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const km=v=>Number.isFinite(v)?num(v/1000,1)+' km':'—';
+const metres=v=>Number.isFinite(v)?num(v)+' m':'—';
+const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const date=v=>v?new Date(v).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'}).replaceAll('/','-'):'—';
+function filtered(rows,f){
+  const q=normalize(f.search.trim());const [min,max]=f.distance?f.distance.split(':').map(x=>x===''?Infinity:Number(x)):[0,Infinity];
+  const [field,order]=f.sort.split(':');
+  return rows.filter(r=>(!q||normalize([r.name,r.description,...r.tags].join(' ')).includes(q))&&(!f.modality||r.modality===f.modality)&&(!f.favorite||r.favorite)&&r.distance>=min*1000&&r.distance<=max*1000&&(!f.ascent||(Number.isFinite(r.ascent)&&r.ascent<=Number(f.ascent)))).sort((a,b)=>{const x=a[field],y=b[field];if(x==null||y==null)return x==null?(y==null?0:1):-1;return (typeof x==='number'?x-y:String(x).localeCompare(String(y),'es',{sensitivity:'base'}))*(order==='desc'?-1:1)||a.id.localeCompare(b.id);});
+}
+function init(host){
+  let rows=[],selected='',trash=false,all=false,active=false,ticket=0,loadToken=0,searchTimer,importBusy=false,imports=[],editId='';
+  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
+  function button(text,fn,cls){const b=make('button',text,cls);b.type='button';b.onclick=fn;return b;}
+  function link(text,url){const a=make('a',text);a.href=url;a.download='';return a;}
+  function filters(){return {search:$('planSearch').value,modality:$('planModality').value,distance:$('planDistance').value,ascent:$('planAscent').value,favorite:$('planFavorites').checked,sort:$('planSort').value};}
+  function error(e){$('planError').textContent=e?.message||String(e||'');$('planError').hidden=!e;host.status(e?.message||String(e||''),!!e);}
+  const json=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  function visible(){return filtered(rows,filters());}
+  function list(){
+    const shown=visible(),f=filters();$('planCount').textContent=(trash?'Papelera · ':'')+shown.length+(shown.length===1?' ruta':' rutas')+(shown.length!==rows.length?' de '+rows.length:'');
+    $('planFilterToggle').classList.toggle('has-filter',!!(f.modality||f.distance||f.ascent||f.favorite||f.sort!=='created:desc'));
+    $('planAll').disabled=trash||!shown.length;$('planAll').setAttribute('aria-pressed',String(all&&!trash));$('planTrash').setAttribute('aria-pressed',String(trash));$('planImport').disabled=trash;$('planNew').disabled=trash;
+    const nodes=shown.map(r=>{
+      const wrapper=make('div',null,'route-card');const b=button('',()=>choose(r.id), 'routeitem'+(r.id===selected?' active':''));b.setAttribute('aria-pressed',String(r.id===selected));
+      const head=make('div',null,'plan-card-head');head.append(make('strong',r.name));if(r.favorite){const star=make('span','★','plan-star');star.setAttribute('aria-label','Favorita');head.append(star);}
+      const meta=make('div',null,'plan-card-meta');meta.append(make('b',km(r.distance)),make('span',r.ascent==null?'↑ —':'↑ '+metres(r.ascent)),make('span',r.modality));b.append(head,meta);wrapper.append(b);
+      if(trash){const actions=make('div',null,'trash-actions');actions.append(button('Recuperar',()=>restore(r.id)),button('Eliminar',()=>remove(r.id,true),'danger'));wrapper.append(actions);}
+      return wrapper;
+    });$('planList').replaceChildren(...nodes);if(!nodes.length)$('planList').append(make('p',trash?'Papelera vacía.':rows.length?'Sin rutas para estos filtros.':'Importa un GPX para empezar.','list-empty'));
+  }
+  function details(r){
+    const root=$('planDetails');root.replaceChildren();if(!r){root.append(make('p',trash?'Selecciona una ruta de la papelera.':'Selecciona una ruta.','muted'));return;}
+    root.append(make('small',trash?'Papelera':'Ruta planificada','muted'));
+    const head=make('div',null,'plan-card-head');if(trash)head.append(make('h2',r.name));else head.append(C.routeHeader({name:r.name,date:null,maxNameLength:200,saveName:async input=>{const name=input.value.trim();await C.api(base+'/'+r.id,json('PUT',{name}));input.value=name;r.name=name;const item=rows.find(x=>x.id===r.id);if(item)item.name=name;list();host.status('Nombre guardado.');}}));if(!trash){const fav=button(r.favorite?'★':'☆',()=>update(r.id,{favorite:!r.favorite}),'plan-star');fav.title=r.favorite?'Quitar de favoritas':'Marcar favorita';fav.setAttribute('aria-label',fav.title);fav.setAttribute('aria-pressed',String(r.favorite));head.append(fav);}root.append(head,make('p',r.modality+' · '+(r.circular?'Circular (aprox.)':'Abierta o discontinua'),'muted'));
+    const grid=make('div',null,'plan-detail-metrics');for(const [label,v] of [['Distancia',km(r.distance)],['Ascenso',metres(r.ascent)],['Descenso',metres(r.descent)],['Altitud mín.',metres(r.alt_min)],['Altitud máx.',metres(r.alt_max)]]){const n=make('div',null,'plan-metric');n.append(make('small',label),make('strong',v));grid.append(n);}root.append(grid);if(!r.alt_complete)root.append(make('small',r.alt_min==null?'Sin datos de altura':'Datos de altura incompletos','muted'));
+    if(r.description)root.append(make('h3','Descripción'),make('p',r.description,'plan-description'));
+    if(r.tags.length){const tags=make('div',null,'plan-tags');for(const t of r.tags)tags.append(make('span',t));root.append(tags);}
+    const actions=make('div',null,'plan-detail-actions');if(trash)actions.append(button('Recuperar',()=>restore(r.id)),button('Eliminar definitivamente',()=>remove(r.id,true),'danger'));else actions.append(button('Editar ficha',()=>edit(r)),button('Editar recorrido',()=>startEditor(r)),link('Exportar GPX',base+'/'+r.id+'/gpx'));root.append(actions);
+    const original=make('div',null,'plan-original');original.append(make('span','Incorporada: '+date(r.created)),make('span','Modificada: '+date(r.modified)),make('span','Original: '+r.filename),link('Descargar GPX original',base+'/'+r.id+'/original'));root.append(original);
+    if(!trash)root.append(button('Mover a papelera',()=>remove(r.id,false),'danger'));
+  }
+  function startEditor(r){if(host.editor.active())return;clearTimeout(searchTimer);++ticket;++loadToken;host.editor.start(r);}
+  $('planNew').onclick=()=>startEditor(null);
+  async function editorFinished(id){if(id){selected=id;all=false;for(const k of ['planSearch','planModality','planDistance','planAscent'])$(k).value='';$('planFavorites').checked=false;}await reload();}
+  async function render({fit=true}={}){
+    const token=++ticket;if(!active||host.editor.active())return;error(null);const shown=visible();if(!shown.some(r=>r.id===selected))selected=shown[0]?.id||'';list();details(null);host.draw(null,[],false,fit);
+    try{
+      const r=selected?await C.api(base+'/'+selected):null;if(token!==ticket||!active)return;details(r);
+      if(trash){host.draw(null,[],false,fit);return;}
+      const others=[];if(all){const ids=shown.filter(x=>x.id!==selected).map(x=>x.id);for(let i=0;i<ids.length;i+=40){const result=await C.api(base+'/overview?ids='+encodeURIComponent(ids.slice(i,i+40).join(',')));if(token!==ticket||!active)return;others.push(...result);}}
+      host.draw(r,others,all,fit);
+    }catch(e){if(token===ticket&&active)error(e);}
+  }
+  async function reload(){const token=++loadToken;++ticket;error(null);$('planList').setAttribute('aria-busy','true');try{const result=await C.api(base+'?trash='+(trash?'1':'0'));if(token!==loadToken||!active)return;rows=result;await render();}catch(e){if(token===loadToken&&active)error(e);}finally{if(token===loadToken)$('planList').removeAttribute('aria-busy');}}
+  function choose(id){selected=id;render();if(trash)host.showDetails();else host.showMap();}
+  async function update(id,body){try{await C.api(base+'/'+id,json('PUT',body));await reload();}catch(e){error(e);}}
+  async function restore(id){await update(id,{restore:true});}
+  async function remove(id,purge){if(!await C.askConfirm(purge?'¿Eliminar definitivamente el recorrido y su GPX original?':'¿Mover la ruta a la papelera?',true,purge?'Eliminar':'Mover a papelera'))return;try{await C.api(base+'/'+id+(purge?'?purge=1':''),{method:'DELETE'});await reload();}catch(e){error(e);}}
+  function edit(r){editId=r.id;const f=$('planEditForm');for(const k of ['name','description','modality'])f.elements[k].value=r[k];f.elements.tags.value=r.tags.join(', ');f.elements.favorite.checked=r.favorite;$('planEditError').hidden=true;$('planEditDialog').showModal();}
+  $('planEditForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('[type=submit]');b.disabled=true;$('planEditError').hidden=true;try{await C.api(base+'/'+editId,json('PUT',{name:f.elements.name.value,description:f.elements.description.value,modality:f.elements.modality.value,tags:f.elements.tags.value.split(',').map(x=>x.trim()).filter(Boolean),favorite:f.elements.favorite.checked}));$('planEditDialog').close();await reload();}catch(err){$('planEditError').textContent=err.message;$('planEditError').hidden=false;}finally{b.disabled=false;}};
+  $('planFilterToggle').onclick=()=>{$('planFilters').hidden=!$('planFilters').hidden;$('planFilterToggle').setAttribute('aria-expanded',String(!$('planFilters').hidden));};
+  const refreshFilters=()=>{clearTimeout(searchTimer);list();searchTimer=setTimeout(()=>render(),180);};
+  $('planSearch').oninput=refreshFilters;for(const id of ['planModality','planDistance','planAscent','planFavorites','planSort'])$(id).onchange=refreshFilters;
+  $('planReset').onclick=()=>{for(const id of ['planSearch','planModality','planDistance','planAscent'])$(id).value='';$('planFavorites').checked=false;$('planSort').value='created:desc';refreshFilters();};
+  $('planAll').onclick=()=>{all=!all;render();host.showMap();};$('planTrash').onclick=()=>{trash=!trash;all=false;selected='';reload();};$('planRefresh').onclick=reload;
+  function busy(value){importBusy=value;for(const id of ['planFiles','planImportModality','planImportClose'])$(id).disabled=value;$('planImportApply').disabled=value||!imports.length;}
+  function importText(s){$('planImportStatus').textContent=s;}
+  async function upload(file,preview){const data=new FormData();data.append('file',file);if(preview)data.append('preview','1');else data.append('modality',$('planImportModality').value);return C.api(base+'/import',{method:'POST',body:data});}
+  function mark(row,text,state){row.querySelector('small').textContent=text;row.dataset.state=state||'';}
+  $('planImport').onclick=()=>{imports=[];$('planFiles').value='';$('planImportResults').replaceChildren();$('planImportModality').selectedIndex=0;$('planImportApply').textContent='Importar';busy(false);importText('Selecciona uno o varios archivos GPX.');$('planImportDialog').showModal();};
+  $('planImportClose').onclick=()=>{if(!importBusy)$('planImportDialog').close();};$('planImportDialog').addEventListener('cancel',e=>{if(importBusy)e.preventDefault();});
+  $('planFiles').onchange=async()=>{if(importBusy)return;imports=[];$('planImportResults').replaceChildren();const files=[...$('planFiles').files],seen=new Set();busy(true);try{let i=0;for(const file of files){importText(`Analizando ${++i} de ${files.length}…`);const row=make('div',null,'plan-import-result');row.append(make('strong',file.name),make('small','Analizando…'));$('planImportResults').append(row);try{const p=await upload(file,true);if(p.duplicate||seen.has(p.digest))mark(row,p.deleted?'Ya existe en papelera · omitido':'Duplicado exacto · omitido','warning');else{seen.add(p.digest);imports.push({file,row});mark(row,km(p.distance)+' · '+metres(p.ascent),'success');}}catch(e){mark(row,e.message,'error');}}importText(`${imports.length} de ${files.length} archivos preparados.`);$('planImportApply').textContent='Importar '+imports.length;}finally{busy(false);}};
+  $('planImportApply').onclick=async()=>{if(importBusy||!imports.length)return;busy(true);const batch=imports;imports=[];let i=0,ok=0,dup=0,failed=0,last='';try{for(const {file,row} of batch){importText(`Importando ${++i} de ${batch.length}…`);mark(row,'Guardando…');try{const r=await upload(file,false);if(r.duplicate){dup++;mark(row,'Duplicado exacto · omitido','warning');}else{ok++;last=r.id;mark(row,'Importado','success');}}catch(e){failed++;imports.push({file,row});mark(row,e.message,'error');}}if(last){selected=last;await reload();}importText(`Importación finalizada · ${ok} importados · ${dup} duplicados · ${failed} errores. Ya puedes cerrar.`);$('planImportApply').textContent=failed?'Reintentar '+failed:'Importar';}finally{busy(false);}};
+  return {enter(){active=true;reload();},leave(){active=false;++ticket;++loadToken;clearTimeout(searchTimer);},choose,editorFinished,active:()=>active};
+}
+C.Planner={init,filtered};
+})(globalThis.Ciclorutas ||= {});

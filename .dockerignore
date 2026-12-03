@@ -45,3 +45,6 @@ data-backup-*/
 !mobvoi_config.py
 
 !mobvoi_service.py
+
+!planned_routes.py
+!planned_gpx.py

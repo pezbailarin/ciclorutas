@@ -38,3 +38,5 @@ En 3.8.1.3, `test_frontend.cjs` comprueba con dobles de Leaflet que el contorno 
 En 3.8.3 `test_mobvoi_service.py` comprueba umbral, solapamiento, identificadores, datos incompletos, exclusión de descargas durante diagnóstico, validación e importación TCX sintéticos, caché y prioridad de OnelapFit. `test_app.py` incluye los nuevos endpoints y persistencia de validación. La prueba real de descarga y la interfaz requieren validación en la Raspberry.
 
 Prueba de interfaz opcional: `python tests/verify_settings_browser.py` (Playwright, Chromium y Jinja2; API simulada, sin conexión externa).
+
+3.9.0: `test_planned_routes.py` prueba GPX, almacenamiento y restauración; `test_planned_routes.cjs` prueba filtros y ordenación; `test_app.py` incluye un caso de API y aislamiento deportivo. La validación visual y Docker queda pendiente en el dispositivo.

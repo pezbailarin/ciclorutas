@@ -47,3 +47,10 @@ Desde la carpeta de la instalación, ejecuta `./backup.sh` y `docker compose sto
 - [Privacidad y seguridad](PRIVACIDAD.md)
 - [Desarrollo, pruebas y GitHub](DESARROLLO.md)
 - [Historial de cambios](CHANGELOG.md)
+
+## Planificador (3.9.0)
+
+Catálogo independiente de recorridos GPX, con filtros, favoritos, etiquetas, mapa, perfil, exportación y papelera. No afecta al kilometraje deportivo. El editor de geometría y envío a OnelapFit se incorporarán en versiones posteriores.
+
+## Editor de recorridos (3.9.1.0)
+Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualmente, invertir, recortar, cerrar un circuito y cambiar su inicio, con deshacer/rehacer. Los cambios se guardan como revisiones independientes. Se puede editar el nombre desde la cabecera. Exportar GPX devuelve el original sin cambios mientras la geometría no se haya editado (incluido su nombre interno); tras editarla genera un GPX del recorrido vigente. Descargar GPX original conserva siempre los bytes originales. Los puntos manuales no tienen elevación conocida. BRouter se incorporará en una fase posterior.

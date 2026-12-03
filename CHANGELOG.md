@@ -1,3 +1,21 @@
+# 3.9.1.0
+
+- Editor manual de recorridos con revisiones, creación, inversión, recorte, cierre y cambio de inicio de circuitos, deshacer/rehacer.
+- Edición directa del nombre en el Planificador.
+- Exportación sin regenerar el GPX mientras se conserva la geometría original.
+
+# 3.9.0.1
+
+- Corregida la respuesta JSON de la previsualización GPX del Planificador: Flask no admite argumentos posicionales y nominales simultáneamente.
+
+# 3.9.0
+
+- Planificador independiente: catálogo GPX, importación múltiple, originales inmutables, revisión inicial, favoritos, modalidades, etiquetas, filtros, papelera y exportación.
+- Cartografía compartida con actividades, vista de una o todas las rutas filtradas y perfil de altura.
+- Récords: extremos kilométricos y tramo destacado en Canvas; marcadores SVG.
+- Sistema: botones de optimización fotográfica compactos y estado inactivo neutro.
+- Nuevas tablas SQLite incluidas en la copia consistente existente; sin nuevas dependencias ni contenedores.
+
 # 3.8.3
 
 - Mobvoi: cliente nativo de sincronización manual y diaria opcional; OnelapFit se sincroniza primero si está vinculado. Código 3 confirmado, distancia en metros y tiempo en movimiento en milisegundos.

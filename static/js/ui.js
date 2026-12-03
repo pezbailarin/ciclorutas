@@ -15,7 +15,7 @@
     uiPaths.compare = '<path d="M4 4v15m0-14h14l-4-4m4 4-4 4M20 20V5m0 14H6l4-4m-4 4 4 4"/>';
 
     // Name editing and bicycle assignment are independent operations.
-    function routeHeader({name, date, bikePicker, saveName, assignBike}) {
+    function routeHeader({name, date, bikePicker, saveName, assignBike, maxNameLength=250}) {
       const header=el('div','','activity-header');
       const meta=el('div','','activity-meta name-actions');
       const dateNode=el('span',date||'Sin fecha','subtitle detail-date');
@@ -24,13 +24,13 @@
       read.setAttribute('aria-label','Editar nombre de la ruta');read.title='Editar nombre';
       const label=el('span',name,'activity-name-text');read.append(label,uiIcon('pencil'));
       const form=el('form','','activity-name-form');form.hidden=true;
-      const input=el('textarea');input.rows=2;input.maxLength=250;input.required=true;
+      const input=el('textarea');input.rows=2;input.maxLength=maxNameLength;input.required=true;
       input.setAttribute('aria-label','Nombre de la ruta');
       const buttons=el('div','','activity-edit-actions');
       const cancel=el('button','Cancelar'),save=el('button','Guardar','primary');
       cancel.type='button';save.type='submit';buttons.append(cancel,save);form.append(input,buttons);
       const error=el('div','','activity-edit-error');error.setAttribute('role','alert');error.hidden=true;
-      header.append(meta,read,form,error);
+      if(date!==null||bikePicker)header.append(meta);header.append(read,form,error);
       let busy=false, editing=false, currentBike=bikePicker?.selectNode.value;
       function showError(message){error.textContent=message||'';error.hidden=!message;}
       function sync(){read.disabled=busy;input.disabled=busy;save.disabled=busy;cancel.disabled=busy;bikePicker?.setDisabled(busy||editing);}

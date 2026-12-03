@@ -29,12 +29,12 @@
   const bytes=n=>{const units=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<units.length-1){n/=1024;i++;}return Number(n).toLocaleString('es-ES',{maximumFractionDigits:1})+' '+units[i];};
   function paintSystemJob(j){systemJob=j;const busy=j.running||systemBusy;$('systemAnalyze').disabled=!!busy;$('systemOptimize').disabled=!!busy||j.phase!=='done'||j.action!=='analyze'||!j.candidates;
     const p=$('systemProgress');p.hidden=!j.running;p.max=Math.max(1,j.total||0);p.value=j.processed||0;
-    const phases={idle:'Sin operación en curso.',analyzing:'Analizando fotografías…',backup:'Creando y verificando copia previa…',optimizing:'Optimizando fotografías…',done:'Operación finalizada.',failed:'Operación interrumpida.'};
+    const phases={idle:'Sin operación en curso',analyzing:'Analizando fotografías…',backup:'Creando y verificando copia previa…',optimizing:'Optimizando fotografías…',done:'Operación finalizada.',failed:'Operación interrumpida.'};
     let t=phases[j.phase]||'';if(j.running)t+=` ${j.processed||0}/${j.total||0}`;
     if(j.phase==='done'&&j.action==='analyze')t+=` ${Math.max(0,j.total-j.candidates-(j.errors||0))} no necesitan optimización · ${j.candidates} optimizables. Ahorro estimado: ${bytes(j.estimated)}.`;
     if(j.action==='optimize'&&['done','failed'].includes(j.phase))t+=` ${j.optimized||0} optimizadas; ${bytes(j.saved||0)} recuperados; ${j.skipped||0} omitidas.`;
     if(j.errors)t+=` ${j.errors} incidencias.`;if(j.backup)t+=` Copia previa: data/photo-optimization-backups/${j.backup}. El ahorro es bruto; la copia sigue ocupando espacio.`;if(j.error)t+=' '+j.error;
-    message('systemJob',t,j.phase==='failed'?'error':j.running?'pending':'ok');
+    message('systemJob',t,j.phase==='idle'?'idle':j.phase==='failed'?'error':j.running?'pending':'ok');
   }
   async function refreshDemo(){const d=await api('/api/settings/system/demo');$('systemDemoEnabled').checked=d.enabled;$('systemDemoEnabled').disabled=false;message('systemDemoStatus',`${d.active} de ${d.limit} sesiones activas · ${d.idle_minutes} min de inactividad.`);}
   $('systemDemoEnabled').onchange=async e=>{const el=e.target;el.disabled=true;try{await send('/system/demo',{enabled:el.checked});await refreshDemo();}catch(err){message('systemDemoStatus',err.message,'error');try{await refreshDemo();}catch(_){} }};

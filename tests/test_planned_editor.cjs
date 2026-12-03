@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+require('../static/js/planned-editor.js');
+const {change,measure}=globalThis.Ciclorutas.PlannedEditor;
+const a=[40,0,10],b=[40.001,0,20],c=[40.002,0,30],d=[40.003,0,null];
+const input=[[a,b,c]];const original=JSON.stringify(input);
+assert.deepEqual(change(input,'append',d),[[a,b,c,d]]);
+assert.deepEqual(change(input,'prepend',d),[[d,a,b,c]]);
+assert.deepEqual(change(input,'reverse'),[[c,b,a]]);
+assert.deepEqual(change(input,'trimStart',[0,1]),[[b,c]]);
+assert.deepEqual(change(input,'trimEnd',[0,1]),[[a,b]]);
+assert.deepEqual(change(input,'close'),[[a,b,c,a]]);
+assert.deepEqual(change([[a,b,c,a]],'rotate',[0,1]),[[b,c,a,b]]);
+assert.equal(JSON.stringify(input),original);
+assert.ok(measure(input).distance>200);
+assert.equal(measure([[a,b,d]]).alt_complete,false);
+assert.equal(measure([[a,b],[c,d]]).segments[1][0][3],measure([[a,b]]).distance);
+console.log('Editor: operaciones y geometría correctas');

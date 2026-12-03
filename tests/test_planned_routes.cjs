@@ -1,0 +1,7 @@
+'use strict';
+const assert=require('node:assert/strict');require('../static/js/planned-routes.js');
+const filter=globalThis.Ciclorutas.Planner.filtered;
+const rows=[{id:'a',name:'Vía Verde',description:'Costa',tags:['Verano'],modality:'Gravel',distance:36000,ascent:160,favorite:true,created:'2026-01-01',modified:'2026-01-04'}, {id:'b',name:'Marjal',description:'Llano',tags:['Costa'],modality:'Gravel',distance:42000,ascent:null,favorite:false,created:'2026-01-03',modified:'2026-01-03'}, {id:'c',name:'Sierra',description:'Montaña',tags:[],modality:'MTB',distance:12000,ascent:300,favorite:true,created:'2026-01-02',modified:'2026-01-02'}];
+const defaults={search:'',modality:'',distance:'',ascent:'',favorite:false,sort:'created:desc'};
+const ids=f=>filter(rows,{...defaults,...f}).map(r=>r.id);
+assert.deepEqual(ids({}),['b','c','a']);assert.deepEqual(ids({search:'via verde'}),['a']);assert.deepEqual(ids({search:'costa'}),['b','a']);assert.deepEqual(ids({search:'verano'}),['a']);assert.deepEqual(ids({modality:'Gravel',distance:'25:50',ascent:'200'}),['a']);assert.deepEqual(ids({favorite:true}),['c','a']);assert.deepEqual(ids({sort:'ascent:desc'}),['c','a','b']);assert.deepEqual(ids({sort:'distance:asc'}),['c','a','b']);assert.deepEqual(ids({distance:'100:'}),[]);assert.deepEqual(ids({sort:'modified:desc'}),['a','b','c']);assert.equal(rows.length,3);console.log('Planificador: búsqueda, modalidades, etiquetas, favoritos, rangos y ordenación: OK');

@@ -1,0 +1,228 @@
+"""Independent catalogue stored transactionally in the current user's SQLite.
+No planned route is added to the activity inventory or its caches.
+"""
+import datetime as dt
+import hashlib
+import io
+import json
+import math
+import uuid
+from pathlib import Path
+from limits import MAX_ACTIVITY_BYTES
+import planned_gpx
+
+MODALITIES=('Sin clasificar','Gravel','Carretera','MTB','Cicloturismo')
+FIELDS='id,name,description,modality,favorite,tags,created,modified,deleted,revision,distance,ascent,descent,alt_min,alt_max,alt_complete,circular,point_count'
+
+
+def init(conn):
+    conn.execute('''CREATE TABLE IF NOT EXISTS planned_routes (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, modality TEXT NOT NULL,
+        favorite INTEGER NOT NULL DEFAULT 0, tags TEXT NOT NULL DEFAULT '[]',
+        created TEXT NOT NULL, modified TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+        revision INTEGER NOT NULL DEFAULT 1, distance REAL NOT NULL, ascent REAL, descent REAL,
+        alt_min REAL, alt_max REAL, alt_complete INTEGER NOT NULL, circular INTEGER NOT NULL, point_count INTEGER NOT NULL)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS planned_route_originals (
+        route_id TEXT PRIMARY KEY, filename TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, raw BLOB NOT NULL)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS planned_route_revisions (
+        route_id TEXT NOT NULL, revision INTEGER NOT NULL, geometry TEXT NOT NULL, overview TEXT NOT NULL,
+        PRIMARY KEY(route_id, revision))''')
+
+
+def now(): return dt.datetime.now(dt.timezone.utc).isoformat()
+
+
+def row_dict(row):
+    result=dict(row)
+    result['tags']=json.loads(result['tags'])
+    for key in ('favorite','deleted','alt_complete','circular'): result[key]=bool(result[key])
+    return result
+
+
+def metadata(body, defaults):
+    if not isinstance(body,dict): raise ValueError('Datos inválidos')
+    out={}
+    for key,limit in (('name',200),('description',4000)):
+        v=body.get(key,defaults.get(key,''))
+        if not isinstance(v,str) or len(v)>limit or any((ord(c)<32 and c not in '\n\r\t') or 0xD800<=ord(c)<=0xDFFF or ord(c) in (0xFFFE,0xFFFF) for c in v): raise ValueError('Texto inválido')
+        out[key]=v.strip()
+    if not out['name']: raise ValueError('Introduce un nombre')
+    out['modality']=body.get('modality',defaults.get('modality','Sin clasificar'))
+    if out['modality'] not in MODALITIES: raise ValueError('Modalidad inválida')
+    out['favorite']=body.get('favorite',defaults.get('favorite',False))
+    if not isinstance(out['favorite'],bool): raise ValueError('Favorito inválido')
+    tags=body.get('tags',defaults.get('tags',[]))
+    if not isinstance(tags,list) or len(tags)>30 or any(not isinstance(x,str) or len(x)>60 or any(ord(c)<32 or 0xD800<=ord(c)<=0xDFFF or ord(c) in (0xFFFE,0xFFFF) for c in x) for x in tags): raise ValueError('Etiquetas inválidas')
+    out['tags']=list(dict.fromkeys(t.strip() for t in tags if t.strip()))
+    return out
+
+
+def insert(conn, raw, filename, parsed, modality='Sin clasificar'):
+    digest=hashlib.sha256(raw).hexdigest()
+    existing=conn.execute('SELECT r.id,r.deleted FROM planned_route_originals o JOIN planned_routes r ON r.id=o.route_id WHERE o.digest=?',(digest,)).fetchone()
+    if existing: return dict(id=existing['id'],duplicate=True,deleted=bool(existing['deleted']))
+    meta=metadata({'modality':modality},parsed)
+    rid=uuid.uuid4().hex; stamp=now()
+    conn.execute('INSERT INTO planned_routes ('+FIELDS+') VALUES ('+','.join('?'*18)+')', (rid,meta['name'],meta['description'],meta['modality'],int(meta['favorite']),json.dumps(meta['tags']),stamp,stamp,0,1,*[parsed[k] for k in ('distance','ascent','descent','alt_min','alt_max','alt_complete','circular','point_count')]))
+    conn.execute('INSERT INTO planned_route_originals VALUES (?,?,?,?)',(rid,filename,digest,raw))
+    seg=parsed['segments']
+    conn.execute('INSERT INTO planned_route_revisions VALUES (?,?,?,?)',(rid,1,json.dumps(seg,separators=(',',':'),allow_nan=False),json.dumps(planned_gpx.overview(seg),separators=(',',':'))))
+    return dict(id=rid,duplicate=False,deleted=False)
+
+
+METRICS=('distance','ascent','descent','alt_min','alt_max','alt_complete','circular','point_count')
+
+
+def edit_geometry(body):
+    """Never trust client distance or elevation statistics; validate and recompute."""
+    from limits import MAX_ACTIVITY_MESSAGES
+    if not isinstance(body,dict): raise ValueError('Datos inválidos')
+    segments=body.get('segments')
+    if not isinstance(segments,list) or not 1<=len(segments)<=1000: raise ValueError('Segmentos inválidos')
+    clean=[]; count=0
+    for seg in segments:
+        if not isinstance(seg,list) or not seg: raise ValueError('Segmento vacío o inválido')
+        out=[]
+        for p in seg:
+            count+=1
+            if count>MAX_ACTIVITY_MESSAGES: raise ValueError('Demasiados puntos')
+            if not isinstance(p,list) or len(p)!=3: raise ValueError('Punto inválido')
+            lat,lon,alt=p
+            def valid(x,limit): return type(x) in (int,float) and -limit<=x<=limit and math.isfinite(x)
+            if not valid(lat,90) or not valid(lon,180) or (alt is not None and not valid(alt,100000)):
+                raise ValueError('Coordenadas o altitud inválidas')
+            out.append([lat,lon,alt,0])
+        clean.append(out)
+    raw=planned_gpx.export('Recorrido','',clean)
+    return planned_gpx.parse(raw,'recorrido.gpx')
+
+
+def create_manual(conn,body,parsed):
+    m=metadata(body,{'name':'','description':'','modality':'Sin clasificar','favorite':False,'tags':[]})
+    raw=planned_gpx.export(m['name'],m['description'],parsed['segments'])
+    result=insert(conn,raw,'recorrido-creado.gpx',planned_gpx.parse(raw,'recorrido-creado.gpx'),m['modality'])
+    if not result['duplicate']:
+        conn.execute('UPDATE planned_routes SET favorite=?,tags=? WHERE id=?',(int(m['favorite']),json.dumps(m['tags']),result['id']))
+    return result
+
+
+def revise(conn,rid,expected,parsed):
+    row=conn.execute('SELECT revision,deleted FROM planned_routes WHERE id=?',(rid,)).fetchone()
+    if row is None: return dict(error='Ruta no encontrada'),404
+    if row['deleted']: return dict(error='Recupera primero la ruta'),409
+    if type(expected) is not int or expected!=row['revision']: return dict(error='El recorrido ha cambiado. Cancela y vuelve a abrir el editor.'),409
+    revision=expected+1
+    segments=parsed['segments']
+    conn.execute('INSERT INTO planned_route_revisions VALUES (?,?,?,?)',(rid,revision,json.dumps(segments,separators=(',',':'),allow_nan=False),json.dumps(planned_gpx.overview(segments),separators=(',',':'))))
+    conn.execute('UPDATE planned_routes SET revision=?,modified=?,'+','.join(k+'=?' for k in METRICS)+' WHERE id=?',(revision,now(),*[parsed[k] for k in METRICS],rid))
+    return dict(id=rid,revision=revision),200
+
+
+def seed(conn):
+    # Explicitly synthetic examples, only in the isolated demo database.
+    for i,(name,mode) in enumerate((('Costa · demo','Gravel'),('Colinas · demo','Carretera'),('Paseo · demo','Cicloturismo'))):
+        points=[[39.95+j*.012*(i+1),-.05+(.015 if j%2 else 0),15+i*40+j*(i+1)*4,0] for j in range(5)]
+        raw=planned_gpx.export(name,'Recorrido ficticio de demostración.',[points]); filename=f'demo-plan-{i}.gpx'
+        insert(conn,raw,filename,planned_gpx.parse(raw,filename),mode)
+
+
+def register(app, db):
+    from flask import Blueprint, jsonify, request, send_file
+    bp=Blueprint('planner',__name__,url_prefix='/api/planned-routes')
+    with db() as conn: init(conn)
+
+    @bp.errorhandler(ValueError)
+    def invalid(e): return jsonify(error=str(e)),400
+
+    @bp.get('')
+    def listing():
+        with db() as conn:
+            return jsonify([row_dict(r) for r in conn.execute('SELECT '+FIELDS+' FROM planned_routes WHERE deleted=? ORDER BY created DESC',(int(request.args.get('trash')=='1'),))])
+
+    @bp.post('/import')
+    def upload():
+        file=request.files.get('file')
+        if not file or not file.filename.lower().endswith('.gpx'): raise ValueError('Selecciona un archivo GPX')
+        filename=Path(file.filename.replace('\\','/')).name
+        filename=''.join(c if ord(c)>=32 and ord(c)!=127 and not 0xD800<=ord(c)<=0xDFFF else '_' for c in filename)[:240]
+        if not filename.lower().endswith('.gpx'): filename=filename[:236]+'.gpx'
+        raw=file.stream.read(MAX_ACTIVITY_BYTES+1)
+        parsed=planned_gpx.parse(raw,filename); digest=hashlib.sha256(raw).hexdigest()
+        with db() as conn:
+            if request.form.get('preview')=='1':
+                old=conn.execute('SELECT r.id,r.deleted FROM planned_route_originals o JOIN planned_routes r ON r.id=o.route_id WHERE o.digest=?',(digest,)).fetchone()
+                return jsonify(**{k:v for k,v in parsed.items() if k!='segments'},duplicate=bool(old),deleted=bool(old and old['deleted']),digest=digest)
+            # Serialise duplicate check and insertion; concurrent imports cannot overwrite originals.
+            conn.execute('BEGIN IMMEDIATE')
+            result=insert(conn,raw,filename,parsed,request.form.get('modality','Sin clasificar'))
+        return jsonify(result),200 if result['duplicate'] else 201
+
+    @bp.post('/create')
+    def create():
+        body=request.get_json(silent=True)
+        parsed=edit_geometry(body)
+        with db() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            result=create_manual(conn,body,parsed)
+        return jsonify(result),200 if result['duplicate'] else 201
+
+    @bp.put('/<rid>/geometry')
+    def change_geometry(rid):
+        body=request.get_json(silent=True)
+        parsed=edit_geometry(body)
+        with db() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            result,status=revise(conn,rid,body.get('revision'),parsed)
+        return jsonify(result),status
+
+    @bp.get('/overview')
+    def overviews():
+        with db() as conn:
+            # Request only visible IDs, in bounded chunks (client does not fetch whole geometry).
+            ids=request.args.get('ids','').split(',')
+            if len(ids)>50: raise ValueError('Demasiadas rutas por consulta')
+            rows=conn.execute('SELECT r.id,v.overview FROM planned_routes r JOIN planned_route_revisions v ON v.route_id=r.id AND v.revision=r.revision WHERE r.deleted=0 AND r.id IN ('+','.join('?'*len(ids))+')',ids)
+            return jsonify([dict(id=r['id'],segments=json.loads(r['overview'])) for r in rows])
+
+    @bp.route('/<rid>',methods=['GET','PUT','DELETE'])
+    def route(rid):
+        with db() as conn:
+            if request.method!='GET': conn.execute('BEGIN IMMEDIATE')
+            row=conn.execute('SELECT '+FIELDS+' FROM planned_routes WHERE id=?',(rid,)).fetchone()
+            if row is None: return jsonify(error='Ruta no encontrada'),404
+            r=row_dict(row)
+            if request.method=='GET':
+                original=conn.execute('SELECT filename,digest FROM planned_route_originals WHERE route_id=?',(rid,)).fetchone()
+                geometry=conn.execute('SELECT geometry,overview FROM planned_route_revisions WHERE route_id=? AND revision=?',(rid,r['revision'])).fetchone()
+                return jsonify(**r,**dict(original),segments=json.loads(geometry[0]),overview=json.loads(geometry[1]))
+            if request.method=='DELETE':
+                if request.args.get('purge')=='1':
+                    if not r['deleted']: return jsonify(error='Envía primero la ruta a la papelera'),409
+                    for table in ('planned_route_originals','planned_route_revisions'): conn.execute('DELETE FROM '+table+' WHERE route_id=?',(rid,))
+                    conn.execute('DELETE FROM planned_routes WHERE id=?',(rid,))
+                else: conn.execute('UPDATE planned_routes SET deleted=1,modified=? WHERE id=?',(now(),rid))
+                return jsonify(ok=True)
+            body=request.get_json(silent=True)
+            if not isinstance(body,dict): raise ValueError('Datos inválidos')
+            if body.get('restore') is True:
+                conn.execute('UPDATE planned_routes SET deleted=0,modified=? WHERE id=?',(now(),rid)); return jsonify(ok=True)
+            if r['deleted']: return jsonify(error='Recupera primero la ruta'),409
+            m=metadata(body,r)
+            conn.execute('UPDATE planned_routes SET name=?,description=?,modality=?,favorite=?,tags=?,modified=? WHERE id=?',(m['name'],m['description'],m['modality'],int(m['favorite']),json.dumps(m['tags']),now(),rid))
+            return jsonify(ok=True)
+
+    @bp.get('/<rid>/<kind>')
+    def download(rid,kind):
+        if kind not in ('gpx','original'): return jsonify(error='Operación no disponible'),404
+        with db() as conn:
+            r=conn.execute('SELECT name,description,revision FROM planned_routes WHERE id=?',(rid,)).fetchone()
+            if r is None: return jsonify(error='Ruta no encontrada'),404
+            if kind=='original' or r['revision']==1:
+                o=conn.execute('SELECT filename,raw FROM planned_route_originals WHERE route_id=?',(rid,)).fetchone(); filename,raw=o
+            else:
+                v=conn.execute('SELECT geometry FROM planned_route_revisions WHERE route_id=? AND revision=?',(rid,r['revision'])).fetchone()
+                filename=''.join(c if c.isalnum() or c in ' _-' else '_' for c in r['name'])[:180]+'.gpx'
+                raw=planned_gpx.export(r['name'],r['description'],json.loads(v[0]))
+        return send_file(io.BytesIO(raw),mimetype='application/gpx+xml',as_attachment=True,download_name=filename)
+
+    app.register_blueprint(bp)

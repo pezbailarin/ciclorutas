@@ -36,3 +36,7 @@ Desde 3.8.2, `backups/.last-success.json` registra la última ejecución complet
 Desde 3.8.2.3, las copias comprimidas tampoco incluyen `data/.immich-config` ni `data/.immich-key`. Será necesario volver a configurar Immich tras restaurar, salvo que permanezcan sus variables heredadas en `.env`. Las carpetas íntegras anteriores a una restauración pueden conservar estos archivos locales; deben protegerse igual que `data/`.
 
 Mobvoi: `.mobvoi-config` y `.mobvoi-key` se guardan localmente con permisos 0600 y se excluyen de los backups comprimidos. Las carpetas completas previas a una restauración pueden conservar ambos archivos; deben protegerse igual que el directorio de datos. El diagnóstico no devuelve el token ni descarga TCX. Los originales TCX importados y el registro de importaciones se incluyen en las copias; la caché regenerable de intervalos se excluye.
+
+## Planificador (3.9.0)
+
+El catálogo, papelera, GPX originales y revisiones forman parte de `data/map.sqlite` y se incluyen en su copia consistente. Una restauración recupera estos datos junto con el resto de SQLite. No requiere nuevos directorios ni cambia la retención.

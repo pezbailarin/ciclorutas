@@ -31,7 +31,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.8.3'
+VERSION = '3.9.1.0'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -1904,6 +1904,11 @@ def onelap_config(action=None):
     except NotLinked as exc: return jsonify(error=str(exc)),409
     except (ValueError,TypeError): return jsonify(error='Comprueba los datos introducidos o la conexión a Onelap'),400
     except Exception: return jsonify(error='No se pudo completar la operación con Onelap. Comprueba la conexión y las credenciales.'),502
+
+import planned_routes
+planned_routes.register(app, db)
+if DEMO_ROOT:
+    with db() as conn: planned_routes.seed(conn)
 
 if not DEMO_ROOT:
     from security import install
