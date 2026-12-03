@@ -25,3 +25,12 @@ body.planner-active .map-extra .planner-hide,body.planner-active .speed-picker{d
 .planner-editor-control{display:grid;gap:6px;padding:8px;max-width:min(310px,calc(100vw - 28px));background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 9px #0003;font:inherit}.planner-editor-control input,.planner-editor-control select{width:100%;min-width:0}.planner-editor-actions{display:flex;flex-wrap:wrap;gap:5px}.planner-editor-actions button{min-height:34px;padding:5px 8px;flex:1}.planner-editor-control small{color:var(--muted)}.planner-editing .leaflet-container{cursor:crosshair}.planner-editing .workspace-switch,.planner-editing #plannerCatalog,.planner-editing #planDetails{opacity:.65}.planner-editor-control [hidden]{display:none!important}
 
 #planDetails .plan-card-head>.activity-header{flex:1;min-width:0}#planDetails .plan-card-head{align-items:flex-start}
+
+/* The map status must never cover editor controls. */
+body.planner-editing #mobileMapStatus{display:none!important}
+.planner-editor-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.planner-editor-head button{font-size:22px;line-height:1;min-width:36px;min-height:32px;padding:2px 6px}
+.planner-editor-control{max-height:calc(100dvh - 230px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:980px){.planner-editor-control{width:min(310px,calc(100vw - 30px));gap:4px;padding:7px;max-height:min(46dvh,calc(100dvh - 250px))}.planner-editor-control select,.planner-editor-control input{min-height:34px;padding:5px 7px}.planner-editor-actions button{min-height:36px;padding:4px 6px}.planner-routing-note{font-size:10px}}
+.planner-editor-control>.planner-editor-head{position:sticky;top:0;background:var(--panel);z-index:1}
+.planner-editor-control>.planner-editor-actions:last-child{position:sticky;bottom:0;background:var(--panel);z-index:1;padding-top:3px}

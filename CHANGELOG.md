@@ -1,3 +1,9 @@
+# 3.9.1.1
+
+- BRouter remoto: perfiles gravel, carretera, MTB y cicloturismo; modo manual alternativo. Cálculo independiente de tramos de inicio, final y cierre.
+- Editor móvil: oculta el estado superpuesto, salida × y confirmación de cambios pendientes.
+- API de cálculo con validación y límites; sin nuevos contenedores.
+
 # 3.9.1.0
 
 - Editor manual de recorridos con revisiones, creación, inversión, recorte, cierre y cambio de inicio de circuitos, deshacer/rehacer.

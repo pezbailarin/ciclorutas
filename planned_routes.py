@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from limits import MAX_ACTIVITY_BYTES
 import planned_gpx
+import brouter_client
 
 MODALITIES=('Sin clasificar','Gravel','Carretera','MTB','Cicloturismo')
 FIELDS='id,name,description,modality,favorite,tags,created,modified,deleted,revision,distance,ascent,descent,alt_min,alt_max,alt_complete,circular,point_count'
@@ -156,6 +157,13 @@ def register(app, db):
             conn.execute('BEGIN IMMEDIATE')
             result=insert(conn,raw,filename,parsed,request.form.get('modality','Sin clasificar'))
         return jsonify(result),200 if result['duplicate'] else 201
+
+    @bp.post('/routing')
+    def routing():
+        try:
+            return jsonify(brouter_client.calculate(request.get_json(silent=True)))
+        except brouter_client.RoutingError as e:
+            return jsonify(error=str(e)),503
 
     @bp.post('/create')
     def create():

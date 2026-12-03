@@ -7,7 +7,7 @@ COPY static/vendor/leaflet/ static/vendor/leaflet/
 RUN python fetch_leaflet.py
 COPY fetch_maplibre.py .
 RUN python fetch_maplibre.py
-COPY planned_routes.py planned_gpx.py onelap_client.py onelap_service.py activity_storage.py LICENSE-onelap.txt app.py performance.py records.py comparisons.py duplicates.py bikes.py fit_data.py activity_xml.py gunicorn_conf.py limits.py photo_service.py system_service.py immich_config.py mobvoi_probe.py mobvoi_config.py mobvoi_service.py security.py .
+COPY brouter_client.py planned_routes.py planned_gpx.py onelap_client.py onelap_service.py activity_storage.py LICENSE-onelap.txt app.py performance.py records.py comparisons.py duplicates.py bikes.py fit_data.py activity_xml.py gunicorn_conf.py limits.py photo_service.py system_service.py immich_config.py mobvoi_probe.py mobvoi_config.py mobvoi_service.py security.py .
 COPY demo_assets demo_assets
 RUN python demo_assets/fetch_photos.py
 COPY templates templates

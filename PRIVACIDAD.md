@@ -12,3 +12,5 @@ Ciclorutas se aloja localmente, pero no es una aplicación totalmente desconecta
 Estas medidas no constituyen una auditoría completa de seguridad.
 
 Mobvoi: `.mobvoi-config` y `.mobvoi-key` se guardan localmente con permisos 0600 y se excluyen de los backups comprimidos. Las carpetas completas previas a una restauración pueden conservar ambos archivos; deben protegerse igual que el directorio de datos. El diagnóstico no devuelve el token ni descarga TCX. La sincronización solo descarga actividades elegibles de la cuenta vinculada.
+
+**BRouter:** al elegir un perfil automático, el servidor envía los dos extremos exactos del nuevo tramo y el perfil a https://brouter.de/brouter. El proveedor recibe también la IP pública del servidor; no se envían nombres, credenciales ni el recorrido anterior. El modo Manual no realiza esta consulta.

@@ -48,3 +48,5 @@ data-backup-*/
 
 !planned_routes.py
 !planned_gpx.py
+
+!brouter_client.py
