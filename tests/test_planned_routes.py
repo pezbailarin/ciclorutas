@@ -78,6 +78,39 @@ class PlannedStorageTests(unittest.TestCase):
         self.assertIsNone(self.conn.execute('SELECT ascent FROM planned_routes').fetchone()[0])
         with self.assertRaises(ValueError):planner.edit_geometry({'segments':[[[91,0,None],[40,0,None]]]})
 
+    def test_duplicate_original_and_edited_variant_independent(self):
+        rid=planner.insert(self.conn,GPX,'original.gpx',gpx.parse(GPX,'original.gpx'),'Gravel')['id']
+        self.conn.execute('UPDATE planned_routes SET favorite=1,tags=? WHERE id=?',(json.dumps(['Costa']),rid))
+        snapshot=[tuple(r) for r in self.conn.execute('SELECT * FROM planned_routes WHERE id=?',(rid,))]
+        draft=planner.edit_geometry({'segments':[[[40,0,20],[40.004,0,None]]]})
+        copy,status=planner.duplicate_route(self.conn,rid,{'name':'Desde casa','revision':1},draft)
+        self.assertEqual(status,201);self.assertEqual(copy['revision'],2);cid=copy['id'];self.assertNotEqual(cid,rid)
+        self.assertEqual([tuple(r) for r in self.conn.execute('SELECT * FROM planned_routes WHERE id=?',(rid,))],snapshot)
+        r=planner.row_dict(self.conn.execute('SELECT '+planner.FIELDS+' FROM planned_routes WHERE id=?',(cid,)).fetchone())
+        self.assertEqual((r['name'],r['description'],r['modality'],r['tags'],r['favorite']),('Desde casa','Test original','Gravel',['Costa'],True))
+        self.assertEqual(r['distance'],draft['distance']);self.assertEqual(self.conn.execute('SELECT raw FROM planned_route_originals WHERE route_id=?',(cid,)).fetchone()[0],GPX)
+        self.assertEqual(json.loads(self.conn.execute('SELECT geometry FROM planned_route_revisions WHERE route_id=? AND revision=2',(cid,)).fetchone()[0]),draft['segments'])
+        direct,status=planner.duplicate_route(self.conn,cid,{'name':'Otra variante','revision':2})
+        self.assertEqual(status,201);self.assertEqual(direct['revision'],2)
+        self.assertEqual(planner.duplicate_route(self.conn,cid,{'name':'Antigua','revision':1})[1],409)
+        unedited,status=planner.duplicate_route(self.conn,rid,{'name':'Copia exacta','revision':1})
+        self.assertEqual(status,201);self.assertEqual(unedited['revision'],1)
+        self.conn.execute('UPDATE planned_routes SET deleted=1 WHERE id=?',(rid,))
+        self.assertFalse(planner.insert(self.conn,GPX,'again.gpx',gpx.parse(GPX,'again.gpx'))['deleted'])
+        for table in ('planned_route_originals','planned_route_revisions'): self.conn.execute('DELETE FROM '+table+' WHERE route_id=?',(rid,))
+        self.conn.execute('DELETE FROM planned_routes WHERE id=?',(rid,))
+        self.assertEqual(self.conn.execute('SELECT raw FROM planned_route_originals WHERE route_id=?',(cid,)).fetchone()[0],GPX)
+
+    def test_legacy_unique_digest_migration(self):
+        self.conn.execute('DROP TABLE planned_route_originals')
+        self.conn.execute('CREATE TABLE planned_route_originals (route_id TEXT PRIMARY KEY,filename TEXT NOT NULL,digest TEXT NOT NULL UNIQUE,raw BLOB NOT NULL)')
+        rid=planner.insert(self.conn,GPX,'legacy.gpx',gpx.parse(GPX,'legacy.gpx'))['id']
+        before=tuple(self.conn.execute('SELECT * FROM planned_route_originals').fetchone())
+        planner.init(self.conn);planner.init(self.conn)
+        self.assertEqual(tuple(self.conn.execute('SELECT * FROM planned_route_originals').fetchone()),before)
+        result,status=planner.duplicate_route(self.conn,rid,{'name':'Copia','revision':1})
+        self.assertEqual(status,201);self.assertEqual(self.conn.execute('SELECT count(*) FROM planned_route_originals').fetchone()[0],2)
+
     def test_metadata_validation(self):
         defaults={'name':'Ruta','description':'','modality':'Gravel','favorite':False,'tags':[]}
         m=planner.metadata({'name':' Ruta editada ','favorite':True,'tags':['Costa',' Costa ','Vía verde']},defaults)

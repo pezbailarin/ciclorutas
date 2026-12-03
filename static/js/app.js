@@ -1335,6 +1335,7 @@
       document.body.classList.toggle('planner-active',planned);$('activitiesMode').setAttribute('aria-pressed',String(!planned));$('plannerMode').setAttribute('aria-pressed',String(planned));$('plannerCatalog').hidden=!planned;$('planDetails').hidden=!planned;document.querySelector('.right').setAttribute('aria-label',planned?'Detalles de ruta planificada':'Detalles de actividad');status('');
       showView(planned?planView:activityView);if(planned)planner.enter();else draw().catch(e=>status(e.message,true));
     }
+    const mapLocation=Ciclorutas.MapLocation.init(map,L);
     const plannedEditor=Ciclorutas.PlannedEditor.init({map,L,draw:drawPlanned,showMap:()=>showView('map'),finish:id=>planner.editorFinished(id),confirm:Ciclorutas.askConfirm});
     planner=Ciclorutas.Planner.init({editor:plannedEditor,draw:drawPlanned,status,showMap:()=>{if(mobile.matches)showView('map');},showDetails:()=>{if(mobile.matches)showView('details');}});
     $('activitiesMode').onclick=()=>switchWorkspace(false);$('plannerMode').onclick=()=>switchWorkspace(true);

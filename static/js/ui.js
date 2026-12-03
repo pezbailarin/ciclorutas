@@ -11,6 +11,7 @@
       return node;
     };
 
+    uiPaths.locate = '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>';
     uiPaths.pencil = '<path d="m14 5 5 5M4 20l5-1L21 7l-4-4L5 15z"/>';
     uiPaths.compare = '<path d="M4 4v15m0-14h14l-4-4m4 4-4 4M20 20V5m0 14H6l4-4m-4 4 4 4"/>';
 
@@ -67,5 +68,14 @@
       $('confirmAccept').textContent=acceptLabel||(danger?'Eliminar':'Confirmar');dialog.returnValue='cancel';
       return new Promise(resolve=>{dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true});dialog.showModal();});
     }
-    Object.assign(namespace, { uiPaths, uiIcon, $, el, askConfirm, routeHeader });
+    function askRouteCopyName(sourceName,title='Guardar como nueva ruta'){
+      const dialog=$('planCopyDialog'),form=$('planCopyForm'),input=$('planCopyName');
+      if(dialog.open)return Promise.resolve(null);
+      $('planCopyTitle').textContent=title;input.value=sourceName.slice(0,192)+' (copia)';dialog.returnValue='cancel';
+      $('planCopyCancel').onclick=()=>dialog.close('cancel');
+      form.onsubmit=e=>{e.preventDefault();if(!input.value.trim()){input.setCustomValidity('Introduce un nombre');input.reportValidity();return;}dialog.close('accept');};
+      input.setCustomValidity('');input.oninput=()=>input.setCustomValidity('');
+      return new Promise(resolve=>{dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'?input.value.trim():null),{once:true});dialog.showModal();input.focus();input.select();});
+    }
+    Object.assign(namespace, { uiPaths, uiIcon, $, el, askConfirm, routeHeader, askRouteCopyName });
 })(globalThis.Ciclorutas ||= {});

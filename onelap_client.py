@@ -208,3 +208,28 @@ def validate_fit(content):
         crc = (crc >> 4) ^ table[(crc ^ b) & 15]
         crc = (crc >> 4) ^ table[(crc ^ (b >> 4)) & 15]
     if crc: raise ValueError('Invalid FIT CRC')
+
+
+def roadbook_gpx(uid, token, region, raw, *, save=False):
+    """International roadbook protocol, per onelapfit-sync (MIT).
+    Never retry a save: a lost response does not imply a failed creation.
+    """
+    if not 0 < len(raw) <= 20 * 1024 * 1024:
+        raise ValueError('GPX supera el límite de OnelapFit (20 MiB)')
+    path = '/api/v1/app/roadbook/gpx/' + ('save' if save else 'preview')
+    req = urllib.request.Request(BASE + path, data=raw,
+        headers=_headers(path, {}, uid, token, 'application/xml;charset=UTF-8', region), method='POST')
+    with (_opener.open(req, timeout=30) if save else _open(req, timeout=30)) as response:
+        body = response.read(8 * 1024 * 1024 + 1)
+    if len(body) > 8 * 1024 * 1024:
+        raise RuntimeError('Respuesta Onelap demasiado grande')
+    result = json.loads(body)
+    if not isinstance(result, dict) or result.get('code') != 200 or not isinstance(result.get('data'), dict):
+        raise RuntimeError('OnelapFit no confirmó la operación')
+    data = result['data']
+    if not save:
+        return data
+    nid = data.get('nid')
+    if type(nid) not in (int, str) or not str(nid).strip() or len(str(nid)) > 128 or str(nid) == '0':
+        raise RuntimeError('OnelapFit no devolvió identificador')
+    return str(nid)

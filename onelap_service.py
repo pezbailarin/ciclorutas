@@ -1,5 +1,6 @@
 """Optional Onelap integration; credentials never leave the server except for login."""
 import contextlib
+import hashlib
 import fcntl
 import json
 import os
@@ -30,6 +31,72 @@ class OnelapService:
         with db() as c:
             c.execute('CREATE TABLE IF NOT EXISTS onelap_config (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL, credentials BLOB)')
             c.execute('INSERT OR IGNORE INTO onelap_config VALUES (1,?,NULL)',(json.dumps(DEFAULT),))
+
+    @staticmethod
+    def _roadbook_table(c):
+        c.execute("""CREATE TABLE IF NOT EXISTS onelap_roadbooks (
+            account TEXT NOT NULL, digest TEXT NOT NULL, route_id TEXT NOT NULL,
+            revision INTEGER NOT NULL, state TEXT NOT NULL, nid TEXT, sent REAL NOT NULL,
+            PRIMARY KEY(account,digest))""")
+
+    @staticmethod
+    def _roadbook_account(uid,region):
+        return hashlib.sha256((str(region)+':'+str(uid)).encode()).hexdigest()
+
+    @staticmethod
+    def _roadbook_route(c,rid):
+        row=c.execute('SELECT r.name,r.description,r.revision,v.geometry FROM planned_routes r JOIN planned_route_revisions v ON v.route_id=r.id AND v.revision=r.revision WHERE r.id=? AND r.deleted=0',(rid,)).fetchone()
+        if row is None: raise ValueError('Ruta no disponible')
+        # Hash only the ordered geometry, not descriptive changes or local IDs.
+        points=json.loads(row[3])
+        digest=hashlib.sha256(json.dumps([[p[:3] for p in seg] for seg in points],separators=(',',':')).encode()).hexdigest()
+        return row,points,digest
+
+    def roadbook_status(self,rid):
+        settings,secret=self._read()
+        try: cred=self._decode(secret)
+        except NotLinked: return {'state':'unlinked'}
+        account=self._roadbook_account(cred['uid'],settings['region'])
+        with self.db() as c:
+            self._roadbook_table(c)
+            row,points,digest=self._roadbook_route(c,rid)
+            existing=c.execute('SELECT state,nid FROM onelap_roadbooks WHERE account=? AND digest=?',(account,digest)).fetchone()
+            if existing: return {'state':existing[0],'nid':existing[1]}
+            previous=c.execute('SELECT nid,state FROM onelap_roadbooks WHERE account=? AND route_id=? ORDER BY sent DESC LIMIT 1',(account,rid)).fetchone()
+            return {'state':('modified' if previous[1]=='sent' else 'uncertain_previous') if previous else 'ready','nid':previous[0] if previous else None}
+
+    def send_roadbook(self,rid,revision,name):
+        import planned_gpx
+        with self.exclusive():
+            settings,secret=self._read();cred=self._decode(secret)
+            with self.db() as c:
+                self._roadbook_table(c)
+                row,points,digest=self._roadbook_route(c,rid)
+                if revision!=row[2] or name!=row[0]: raise ValueError('La ruta ha cambiado. Vuelve a abrir la ficha.')
+                # Generate a navigation-only GPX with the current catalogue name.
+                raw=planned_gpx.export(row[0],row[1],points)
+                if len(raw)>20*1024*1024: raise ValueError('GPX supera el límite de OnelapFit (20 MiB)')
+                planned_gpx.parse(raw,'route.gpx')
+            token,uid,region=client.login(cred['account'],cred['password'])
+            if str(uid)!=str(cred['uid']) or str(region)!=str(settings['region']): raise ValueError('Cuenta o región cambiada. Vuelve a vincular OnelapFit.')
+            account=self._roadbook_account(uid,region)
+            with self.db() as c:
+                old=c.execute('SELECT state,nid FROM onelap_roadbooks WHERE account=? AND digest=?',(account,digest)).fetchone()
+                if old:
+                    if old[0]=='sent': return {'state':'sent','nid':old[1],'duplicate':True}
+                    raise ValueError('Envío anterior sin confirmar. Comprueba OnelapFit; no se repetirá automáticamente.')
+            client.roadbook_gpx(uid,token,region,raw,save=False)
+            with self.db() as c:
+                c.execute('BEGIN IMMEDIATE')
+                current,_,current_digest=self._roadbook_route(c,rid)
+                if current_digest!=digest or current[2]!=revision or current[0]!=name: raise ValueError('La ruta ha cambiado durante la validación')
+                c.execute('INSERT INTO onelap_roadbooks VALUES (?,?,?,?,?,?,?)',(account,digest,rid,revision,'uncertain',None,time.time()))
+            # Persist the reservation before the only remote write. A timeout,
+            # crash or missing nid must not trigger another creation.
+            nid=client.roadbook_gpx(uid,token,region,raw,save=True)
+            with self.db() as c:
+                c.execute("UPDATE onelap_roadbooks SET state='sent',nid=? WHERE account=? AND digest=?",(nid,account,digest))
+            return {'state':'sent','nid':nid,'duplicate':False}
 
     def _read(self):
         with self.db() as c:

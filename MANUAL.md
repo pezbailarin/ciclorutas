@@ -135,5 +135,30 @@ Selecciona Planificador junto a Actividades. Importa uno o varios GPX, revisa el
 
 En Actividades, pulsa la copa y un récord de tramo para ver sus extremos y su intervalo destacado.
 
-## Editor de recorridos (3.9.1.1)
+## Variantes de recorridos (3.9.1.3)
+
+En el editor de una ruta existente, **Guardar** actualiza esa ruta y **Guardar como nueva ruta** crea una variante con nombre propio sin cambiar la anterior. En Detalles, **Duplicar ruta** copia el recorrido vigente sin entrar al editor. Se copian la descripción, modalidad, etiquetas y favorito; la nueva ruta tiene identificador e historial propios y conserva el GPX original byte a byte. Eliminar una copia no afecta a las demás. La importación normal sigue detectando GPX idénticos.
+
+## Editor de recorridos (3.9.1.2)
 Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualmente, invertir, recortar, cerrar un circuito y cambiar su inicio, con deshacer/rehacer. Los cambios se guardan como revisiones independientes. Se puede editar el nombre desde la cabecera. Exportar GPX devuelve el original sin cambios mientras la geometría no se haya editado (incluido su nombre interno); tras editarla genera un GPX del recorrido vigente. Descargar GPX original conserva siempre los bytes originales. Los puntos manuales no tienen elevación conocida. Selecciona Gravel, Carretera, MTB o Cicloturismo para calcular cada nuevo tramo con BRouter remoto, o Manual para líneas rectas. El recorrido previo se conserva. BRouter puede ajustar los extremos a vías cercanas (hasta 100 m); revisa las conexiones en el mapa. Si falla el servicio, el borrador no cambia. Cancela o pulsa × para salir; los cambios pendientes requieren confirmación.
+
+### Edición avanzada (3.9.1.2)
+
+- Modificar tramo intermedio: pulsa dos vértices del mismo segmento, añade hasta diez puntos de paso opcionales en orden de marcha y pulsa Calcular tramo. El exterior del intervalo queda intacto.
+- Conservar entre dos puntos: recorta ambos extremos, manteniendo los saltos de segmento.
+- Guardar punto de salida: escribe un nombre y pulsa el mapa. Se guarda inmediatamente en SQLite, independientemente de Guardar recorrido. En Salidas y unión de rutas puedes eliminarlo.
+- Ida y vuelta: selecciona una salida habitual y conecta ambos extremos del recorrido. Unir al final: selecciona otra ruta del catálogo y calcula la conexión entre ambas. La segunda ruta queda intacta.
+- Las operaciones geométricas avanzadas se deshacen en un único paso. Si falla un cálculo, no se aplica ningún cambio. BRouter recibe los extremos de cada tramo; puede ajustar los puntos a vías cercanas. Manual no usa la red.
+
+
+## Salida y ubicación actual (3.9.1.4)
+
+En el editor, selecciona **Establecer salida** y pulsa sobre el mapa. En una ruta nueva fija el primer punto y pasa a Añadir al final. En un circuito exactamente cerrado selecciona un punto del trazado para cambiar su inicio sin alterar su geometría ni sentido. En rutas abiertas añade una conexión al inicio según el perfil elegido. Los marcadores identifican Salida y Fin (o Salida / Fin).
+
+El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. HTTPS se implantará en la PWA.
+
+## Envío de recorridos (3.9.2)
+
+En la ficha del Planificador, pulsa Enviar a OnelapFit y confirma. Se genera un GPX de navegación con el nombre y geometría vigentes, se valida localmente y mediante la previsualización remota y se envía a la cuenta vinculada. Comprueba el recorrido en la aplicación OnelapFit y transfiérelo al ciclocomputador desde ella. No se toca el GPX original ni las actividades.
+
+El identificador remoto y la huella de la geometría se guardan en SQLite; no se repite un envío idéntico registrado por Ciclorutas. Si cambia el trazado se permite crear otra ruta remota, no sobrescribir la anterior. Si el resultado del guardado es incierto, se bloquea el reenvío del mismo trazado para evitar duplicados; verifica la aplicación OnelapFit. No se consultan rutas subidas por otros medios ni se borra ninguna ruta remota. La exportación manual sigue disponible. No disponible en demo. API no oficial, sujeta a cambios. Referencia MIT: https://github.com/czdanika/onelapfit-sync (protocolo GPX preview/save); referencia complementaria MIT: https://github.com/jeromecornet/magpx (flujo antiguo basado en Mapbox, no incorporado).

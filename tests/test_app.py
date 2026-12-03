@@ -100,6 +100,33 @@ class AppTests(unittest.TestCase):
         with self.m.db() as conn:
             for table in ('planned_routes','planned_route_originals','planned_route_revisions'):self.assertEqual(conn.execute('SELECT count(*) FROM '+table).fetchone()[0],0)
 
+    def test_planner_duplicate_api(self):
+        from test_planned_routes import GPX
+        base='/api/planned-routes';before=self.listing()
+        original=self.client.post(base+'/import',data={'file':(io.BytesIO(GPX),'original.gpx'),'modality':'Gravel'}).get_json()['id']
+        url=base+'/'+original
+        snapshot=self.client.get(url).get_json()
+        response=self.client.post(url+'/duplicate',json={'name':'Variante','revision':1,'segments':[[[40,0,20],[40.004,0,25]]]})
+        self.assertEqual(response.status_code,201);copy=base+'/'+response.get_json()['id']
+        self.assertEqual(self.client.get(url).get_json(),snapshot)
+        self.assertEqual(self.client.get(copy+'/original').data,GPX)
+        self.assertIn(b'Variante',self.client.get(copy+'/gpx').data)
+        self.assertEqual(self.client.post(copy+'/duplicate',json={'name':'Copia','revision':1}).status_code,409)
+        response=self.client.post(copy+'/duplicate',json={'name':'Copia','revision':2});self.assertEqual(response.status_code,201)
+        self.assertEqual(self.client.delete(url).status_code,200);self.assertEqual(self.client.delete(url+'?purge=1').status_code,200)
+        self.assertEqual(self.client.get(copy+'/original').data,GPX);self.assertEqual(self.listing(),before)
+
+    def test_planner_departures(self):
+        base='/api/planned-routes/departures'
+        self.assertEqual(self.client.get(base).get_json(),[])
+        self.assertEqual(self.client.post(base,json={'name':'Casa','point':[91,0]}).status_code,400)
+        r=self.client.post(base,json={'name':'Casa','point':[40,0]})
+        self.assertEqual(r.status_code,201)
+        row=r.get_json()
+        self.assertEqual(self.client.get(base).get_json(),[row])
+        self.assertEqual(self.client.delete(base+'/'+row['id']).status_code,200)
+        self.assertEqual(self.client.get(base).get_json(),[])
+
     def test_recent_fit_cache_is_bounded_and_reused(self):
         import fit_data
         paths=[self.root/'fits'/f'cache-{i}.fit' for i in range(4)]
@@ -182,6 +209,25 @@ class AppTests(unittest.TestCase):
         self.assertFalse(c.get(path).get_json()['has_token'])
         self.m.app.config['TEST_AUTH_BYPASS']=False
         self.assertEqual(c.get(path).status_code,401)
+
+    def test_roadbook_api_confirmation(self):
+        from test_planned_routes import GPX
+        c=self.client
+        r=c.post('/api/planned-routes/import',data={'file':(io.BytesIO(GPX),'route.gpx')}).get_json()
+        base='/api/planned-routes/'+r['id']; url=base+'/onelap'
+        self.assertEqual(c.get(url).get_json()['state'],'unlinked')
+        with patch('onelap_client.login',return_value=('token','uid','2')),patch('onelap_client.roadbook_gpx',side_effect=[{},'123']) as api:
+            self.assertEqual(c.put('/api/onelap',json={'account':'user@example.com','password':'secret','auto':False,'startup':True,'interval':15}).status_code,200)
+            self.assertEqual(c.post(url,json={'revision':1,'name':'Test gravel'}).status_code,400)
+            api.assert_not_called()
+            self.assertEqual(c.post(url,json={'confirm':True,'revision':1,'name':'Test gravel'}).get_json()['nid'],'123')
+            self.assertEqual(c.get(url).get_json()['state'],'sent')
+            self.assertTrue(c.post(url,json={'confirm':True,'revision':1,'name':'Test gravel'}).get_json()['duplicate'])
+            self.assertEqual(api.call_count,2)
+        self.m.app.config['TEST_AUTH_BYPASS']=False
+        self.assertEqual(c.post(url,json={}).status_code,401)
+        with c.session_transaction() as sess:sess['role']='admin';sess['csrf']='test-token'
+        self.assertEqual(c.post(url,json={}).status_code,403)
 
     def test_onelap_api_and_auth(self):
         c=self.client

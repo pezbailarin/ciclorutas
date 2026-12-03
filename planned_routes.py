@@ -17,6 +17,7 @@ FIELDS='id,name,description,modality,favorite,tags,created,modified,deleted,revi
 
 
 def init(conn):
+    conn.execute('''CREATE TABLE IF NOT EXISTS planned_departures (id TEXT PRIMARY KEY, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL)''')
     conn.execute('''CREATE TABLE IF NOT EXISTS planned_routes (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, modality TEXT NOT NULL,
         favorite INTEGER NOT NULL DEFAULT 0, tags TEXT NOT NULL DEFAULT '[]',
@@ -24,7 +25,23 @@ def init(conn):
         revision INTEGER NOT NULL DEFAULT 1, distance REAL NOT NULL, ascent REAL, descent REAL,
         alt_min REAL, alt_max REAL, alt_complete INTEGER NOT NULL, circular INTEGER NOT NULL, point_count INTEGER NOT NULL)''')
     conn.execute('''CREATE TABLE IF NOT EXISTS planned_route_originals (
-        route_id TEXT PRIMARY KEY, filename TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, raw BLOB NOT NULL)''')
+        route_id TEXT PRIMARY KEY, filename TEXT NOT NULL, digest TEXT NOT NULL, raw BLOB NOT NULL)''')
+    # Existing catalogues had a UNIQUE digest, which prevented intentional copies.
+    # SAVEPOINT also makes the migration atomic when called outside a transaction.
+    conn.execute('SAVEPOINT planner_originals_migration')
+    try:
+        unique_digest = any(i[2] and [c[2] for c in conn.execute('PRAGMA index_info("'+i[1].replace('"','""')+'")')]==['digest'] for i in conn.execute('PRAGMA index_list(planned_route_originals)'))
+        if unique_digest:
+            conn.execute('ALTER TABLE planned_route_originals RENAME TO planned_route_originals_old')
+            conn.execute('CREATE TABLE planned_route_originals (route_id TEXT PRIMARY KEY, filename TEXT NOT NULL, digest TEXT NOT NULL, raw BLOB NOT NULL)')
+            conn.execute('INSERT INTO planned_route_originals SELECT route_id,filename,digest,raw FROM planned_route_originals_old')
+            conn.execute('DROP TABLE planned_route_originals_old')
+        conn.execute('CREATE INDEX IF NOT EXISTS planned_original_digest_idx ON planned_route_originals(digest)')
+    except Exception:
+        conn.execute('ROLLBACK TO planner_originals_migration')
+        raise
+    finally:
+        conn.execute('RELEASE planner_originals_migration')
     conn.execute('''CREATE TABLE IF NOT EXISTS planned_route_revisions (
         route_id TEXT NOT NULL, revision INTEGER NOT NULL, geometry TEXT NOT NULL, overview TEXT NOT NULL,
         PRIMARY KEY(route_id, revision))''')
@@ -60,7 +77,7 @@ def metadata(body, defaults):
 
 def insert(conn, raw, filename, parsed, modality='Sin clasificar'):
     digest=hashlib.sha256(raw).hexdigest()
-    existing=conn.execute('SELECT r.id,r.deleted FROM planned_route_originals o JOIN planned_routes r ON r.id=o.route_id WHERE o.digest=?',(digest,)).fetchone()
+    existing=conn.execute('SELECT r.id,r.deleted FROM planned_route_originals o JOIN planned_routes r ON r.id=o.route_id WHERE o.digest=? ORDER BY r.deleted, r.created, r.id LIMIT 1',(digest,)).fetchone()
     if existing: return dict(id=existing['id'],duplicate=True,deleted=bool(existing['deleted']))
     meta=metadata({'modality':modality},parsed)
     rid=uuid.uuid4().hex; stamp=now()
@@ -119,6 +136,37 @@ def revise(conn,rid,expected,parsed):
     return dict(id=rid,revision=revision),200
 
 
+def duplicate_route(conn, rid, body, parsed=None):
+    """Create an independent variant, retaining the exact source GPX."""
+    if not isinstance(body,dict) or 'name' not in body: raise ValueError('Introduce un nombre')
+    row=conn.execute('SELECT '+FIELDS+' FROM planned_routes WHERE id=?',(rid,)).fetchone()
+    if row is None: return dict(error='Ruta no encontrada'),404
+    source=row_dict(row)
+    if source['deleted']: return dict(error='Recupera primero la ruta'),409
+    if type(body.get('revision')) is not int or body['revision']!=source['revision']:
+        return dict(error='El recorrido ha cambiado. Vuelve a abrir la ruta.'),409
+    m=metadata({'name':body['name']},source)
+    new_id=uuid.uuid4().hex; stamp=now()
+    # Revision 1 always represents the original GPX, even if the source is edited.
+    original=conn.execute('SELECT filename,digest,raw FROM planned_route_originals WHERE route_id=?',(rid,)).fetchone()
+    first=conn.execute('SELECT geometry,overview FROM planned_route_revisions WHERE route_id=? AND revision=1',(rid,)).fetchone()
+    current=conn.execute('SELECT geometry,overview FROM planned_route_revisions WHERE route_id=? AND revision=?',(rid,source['revision'])).fetchone()
+    if parsed is None or parsed['segments']==json.loads(current[0]):
+        geometry,overview=current
+        metrics=source
+    else:
+        geometry=json.dumps(parsed['segments'],separators=(',',':'),allow_nan=False)
+        overview=json.dumps(planned_gpx.overview(parsed['segments']),separators=(',',':'))
+        metrics=parsed
+    revision=1 if json.loads(geometry)==json.loads(first[0]) else 2
+    conn.execute('INSERT INTO planned_routes ('+FIELDS+') VALUES ('+','.join('?'*18)+')',(new_id,m['name'],m['description'],m['modality'],int(m['favorite']),json.dumps(m['tags']),stamp,stamp,0,revision,*[metrics[k] for k in METRICS]))
+    conn.execute('INSERT INTO planned_route_originals VALUES (?,?,?,?)',(new_id,*original))
+    conn.execute('INSERT INTO planned_route_revisions VALUES (?,?,?,?)',(new_id,1,*first))
+    if revision==2:
+        conn.execute('INSERT INTO planned_route_revisions VALUES (?,?,?,?)',(new_id,2,geometry,overview))
+    return dict(id=new_id,revision=revision),201
+
+
 def seed(conn):
     # Explicitly synthetic examples, only in the isolated demo database.
     for i,(name,mode) in enumerate((('Costa · demo','Gravel'),('Colinas · demo','Carretera'),('Paseo · demo','Cicloturismo'))):
@@ -127,10 +175,31 @@ def seed(conn):
         insert(conn,raw,filename,planned_gpx.parse(raw,filename),mode)
 
 
-def register(app, db):
+def register(app, db, onelap=None):
     from flask import Blueprint, jsonify, request, send_file
     bp=Blueprint('planner',__name__,url_prefix='/api/planned-routes')
-    with db() as conn: init(conn)
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        init(conn)
+
+    @bp.route('/<rid>/onelap', methods=['GET','POST'])
+    def send_onelap(rid):
+        if onelap is None:
+            return jsonify(state='unavailable') if request.method=='GET' else (jsonify(error='No disponible en demo'),403)
+        from onelap_service import Busy, NotLinked
+        try:
+            if request.method=='GET':
+                return jsonify(onelap.roadbook_status(rid))
+            body=request.get_json(silent=True)
+            if not isinstance(body,dict) or body.get('confirm') is not True or type(body.get('revision')) is not int:
+                raise ValueError('Confirma el envío de la revisión actual')
+            return jsonify(onelap.send_roadbook(rid,body['revision'],body.get('name')))
+        except (Busy,NotLinked) as e:
+            return jsonify(error=str(e)),409
+        except ValueError as e:
+            return jsonify(error=str(e)),400
+        except Exception:
+            return jsonify(error='No se pudo completar el envío. Consulta su estado antes de repetirlo.'),502
 
     @bp.errorhandler(ValueError)
     def invalid(e): return jsonify(error=str(e)),400
@@ -151,12 +220,34 @@ def register(app, db):
         parsed=planned_gpx.parse(raw,filename); digest=hashlib.sha256(raw).hexdigest()
         with db() as conn:
             if request.form.get('preview')=='1':
-                old=conn.execute('SELECT r.id,r.deleted FROM planned_route_originals o JOIN planned_routes r ON r.id=o.route_id WHERE o.digest=?',(digest,)).fetchone()
+                old=conn.execute('SELECT r.id,r.deleted FROM planned_route_originals o JOIN planned_routes r ON r.id=o.route_id WHERE o.digest=? ORDER BY r.deleted, r.created, r.id LIMIT 1',(digest,)).fetchone()
                 return jsonify(**{k:v for k,v in parsed.items() if k!='segments'},duplicate=bool(old),deleted=bool(old and old['deleted']),digest=digest)
             # Serialise duplicate check and insertion; concurrent imports cannot overwrite originals.
             conn.execute('BEGIN IMMEDIATE')
             result=insert(conn,raw,filename,parsed,request.form.get('modality','Sin clasificar'))
         return jsonify(result),200 if result['duplicate'] else 201
+
+    @bp.route('/departures', methods=['GET','POST'])
+    def departures():
+        with db() as conn:
+            if request.method=='GET':
+                return jsonify([dict(r) for r in conn.execute('SELECT * FROM planned_departures ORDER BY name COLLATE NOCASE')])
+            body=request.get_json(silent=True)
+            if not isinstance(body,dict): raise ValueError('Datos inválidos')
+            name=body.get('name')
+            if not isinstance(name,str) or not name.strip() or len(name)>80 or any(ord(c)<32 or 0xD800<=ord(c)<=0xDFFF for c in name): raise ValueError('Nombre inválido')
+            lat,lon=brouter_client.point(body.get('point'))
+            conn.execute('BEGIN IMMEDIATE')
+            if conn.execute('SELECT count(*) FROM planned_departures').fetchone()[0]>=50: raise ValueError('Máximo de 50 puntos de salida')
+            rid=uuid.uuid4().hex
+            conn.execute('INSERT INTO planned_departures VALUES (?,?,?,?)',(rid,name.strip(),lat,lon))
+            return jsonify(id=rid,name=name.strip(),lat=lat,lon=lon),201
+
+    @bp.delete('/departures/<rid>')
+    def delete_departure(rid):
+        with db() as conn:
+            conn.execute('DELETE FROM planned_departures WHERE id=?',(rid,))
+        return jsonify(ok=True)
 
     @bp.post('/routing')
     def routing():
@@ -181,6 +272,16 @@ def register(app, db):
         with db() as conn:
             conn.execute('BEGIN IMMEDIATE')
             result,status=revise(conn,rid,body.get('revision'),parsed)
+        return jsonify(result),status
+
+    @bp.post('/<rid>/duplicate')
+    def duplicate(rid):
+        body=request.get_json(silent=True)
+        if not isinstance(body,dict): raise ValueError('Datos inválidos')
+        parsed=edit_geometry(body) if 'segments' in body else None
+        with db() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            result,status=duplicate_route(conn,rid,body,parsed)
         return jsonify(result),status
 
     @bp.get('/overview')

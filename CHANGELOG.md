@@ -1,3 +1,26 @@
+# 3.9.2
+
+- Envío de GPX a la cuenta OnelapFit vinculada con validación local y remota, confirmación, identificador remoto y control de envíos duplicados o inciertos.
+- Identificación de recorridos modificados; el nuevo envío crea una ruta remota independiente.
+- Editor sin etiquetas de salida/fin, conserva el marcador verde y la bandera cartográfica. Geolocalización solo para centrar, sin botón adicional en editor.
+
+# 3.9.1.4
+
+- Editor: operación Establecer salida; inicio explícito de rutas nuevas, cambio de inicio de circuitos cerrados y conexión al inicio de rutas abiertas.
+- Marcadores de salida y fin durante la edición.
+- Control de ubicación actual común al mapa y opción de usarla como salida; aviso HTTPS y manejo de permisos. Sin seguimiento ni almacenamiento de la ubicación.
+
+# 3.9.1.3
+
+- Guardar como nueva ruta desde el editor y duplicar desde la ficha.
+- Migración transaccional del índice de GPX originales para permitir copias intencionadas sin desactivar la detección de duplicados en importación.
+- Historial independiente y conservación íntegra del original; pruebas de migración, aislamiento y API.
+
+# 3.9.1.2
+
+- Editor avanzado: sustitución de intervalos, puntos de paso, recorte entre dos puntos, salidas habituales persistentes y unión de rutas.
+- Operaciones geométricas atómicas en el borrador y conservación de originales.
+
 # 3.9.1.1
 
 - BRouter remoto: perfiles gravel, carretera, MTB y cicloturismo; modo manual alternativo. Cálculo independiente de tramos de inicio, final y cierre.

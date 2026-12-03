@@ -39,9 +39,28 @@ function init(host){
     const grid=make('div',null,'plan-detail-metrics');for(const [label,v] of [['Distancia',km(r.distance)],['Ascenso',metres(r.ascent)],['Descenso',metres(r.descent)],['Altitud mín.',metres(r.alt_min)],['Altitud máx.',metres(r.alt_max)]]){const n=make('div',null,'plan-metric');n.append(make('small',label),make('strong',v));grid.append(n);}root.append(grid);if(!r.alt_complete)root.append(make('small',r.alt_min==null?'Sin datos de altura':'Datos de altura incompletos','muted'));
     if(r.description)root.append(make('h3','Descripción'),make('p',r.description,'plan-description'));
     if(r.tags.length){const tags=make('div',null,'plan-tags');for(const t of r.tags)tags.append(make('span',t));root.append(tags);}
-    const actions=make('div',null,'plan-detail-actions');if(trash)actions.append(button('Recuperar',()=>restore(r.id)),button('Eliminar definitivamente',()=>remove(r.id,true),'danger'));else actions.append(button('Editar ficha',()=>edit(r)),button('Editar recorrido',()=>startEditor(r)),link('Exportar GPX',base+'/'+r.id+'/gpx'));root.append(actions);
+    const actions=make('div',null,'plan-detail-actions');if(trash)actions.append(button('Recuperar',()=>restore(r.id)),button('Eliminar definitivamente',()=>remove(r.id,true),'danger'));else actions.append(button('Editar ficha',()=>edit(r)),button('Editar recorrido',()=>startEditor(r)),button('Duplicar ruta',e=>duplicate(r,e)),link('Exportar GPX',base+'/'+r.id+'/gpx'));root.append(actions);if(!trash)roadbook(r,root);
     const original=make('div',null,'plan-original');original.append(make('span','Incorporada: '+date(r.created)),make('span','Modificada: '+date(r.modified)),make('span','Original: '+r.filename),link('Descargar GPX original',base+'/'+r.id+'/original'));root.append(original);
     if(!trash)root.append(button('Mover a papelera',()=>remove(r.id,false),'danger'));
+  }
+  let sending=false;
+  async function roadbook(r,root){
+    const area=make('div',null,'plan-original');const label=make('small','OnelapFit · Consultando…','muted');area.append(label);root.append(area);
+    const path=base+'/'+r.id+'/onelap';
+    async function refresh(){
+      try{const state=await C.api(path);if(!area.isConnected)return;area.replaceChildren(label);
+        const texts={ready:'OnelapFit · Pendiente de envío',modified:'OnelapFit · Recorrido modificado',sent:'OnelapFit · Enviado',unlinked:'OnelapFit · Cuenta sin vincular',unavailable:'OnelapFit · No disponible en demo',uncertain:'OnelapFit · Envío sin confirmar',uncertain_previous:'OnelapFit · Envío anterior sin confirmar'};
+        label.dataset.state=state.state;label.textContent=(texts[state.state]||'OnelapFit')+(state.nid?' · ID '+state.nid:'');
+        if(['ready','modified','uncertain_previous'].includes(state.state)){const b=button('Enviar a OnelapFit',async()=>{if(sending)return;sending=true;b.disabled=true;try{if(!await C.askConfirm('¿Enviar «'+r.name+'» a OnelapFit?'+(state.state==='modified'?' Se creará otra ruta remota.':state.state==='uncertain_previous'?' Comprueba antes el envío anterior.':''),false,'Enviar'))return;label.textContent='Validando y enviando…';const result=await C.api(path,json('POST',{confirm:true,revision:r.revision,name:r.name}));host.status(result.duplicate?'Ya enviada a OnelapFit.':'Enviada a OnelapFit.');}catch(e){error(e);}finally{sending=false;await refresh();}});area.append(b);}
+      }catch(e){label.dataset.state='error';label.textContent='OnelapFit · Estado no disponible';}
+    }
+    await refresh();
+  }
+  let copying=false;
+  async function duplicate(r,e){
+    if(copying||host.editor.active())return;copying=true;const b=e.currentTarget;b.disabled=true;
+    try{const name=await C.askRouteCopyName(r.name,'Duplicar ruta');if(!name)return;const result=await C.api(base+'/'+r.id+'/duplicate',json('POST',{name,revision:r.revision}));await editorFinished(result.id);host.status('Ruta duplicada.');}
+    catch(err){error(err);}finally{copying=false;b.disabled=false;}
   }
   function startEditor(r){if(host.editor.active())return;clearTimeout(searchTimer);++ticket;++loadToken;host.editor.start(r);}
   $('planNew').onclick=()=>startEditor(null);
