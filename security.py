@@ -20,7 +20,7 @@ def install(app, data, version):
     app.secret_key = private_file(data / '.session-key', lambda: secrets.token_hex(32))
     bootstrap = data / '.admin-password'
     password_hash = os.environ.get('CICLORUTAS_ADMIN_PASSWORD_HASH')
-    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.environ.get('CICLORUTAS_SECURE_COOKIE','0')=='1', PERMANENT_SESSION_LIFETIME=3600*12)
+    app.config.update(SESSION_COOKIE_NAME="ciclorutas_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.environ.get('CICLORUTAS_SECURE_COOKIE','0')=='1', PERMANENT_SESSION_LIFETIME=3600*12)
     # Store only a password hash, never the cleartext password. The original
     # environment/file credential remains the bootstrap until a change is saved.
     def settings_db():
@@ -134,7 +134,7 @@ def install(app, data, version):
             module=importlib.util.module_from_spec(spec); module.DEMO_ROOT=root
             spec.loader.exec_module(module)
             instance=module.app; instance.secret_key=app.secret_key
-            instance.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=app.config['SESSION_COOKIE_SECURE'])
+            instance.config.update(SESSION_COOKIE_NAME=app.config['SESSION_COOKIE_NAME'], SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=app.config['SESSION_COOKIE_SECURE'])
             instance.context_processor(context)
             seed(module,root)
             demos[key]=(tmp,instance,now); return instance

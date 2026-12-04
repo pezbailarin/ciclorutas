@@ -19,3 +19,9 @@ Las salidas habituales se guardan en la base de datos local (incluidas las copia
 
 ### Envío de recorridos a OnelapFit
 Solo se envían tras confirmación el nombre, descripción y geometría del recorrido elegido a la cuenta vinculada. Se guarda localmente una huella de cuenta/región, huella de geometría, estado e identificador remoto para impedir reenvíos accidentales. Estos registros forman parte de la copia SQLite; las credenciales continúan excluidas.
+
+## HTTPS privado (3.9.3)
+
+Tailscale Serve termina TLS y limita el acceso a la tailnet según sus políticas. El backend escucha en localhost al activar el script. Se mantiene la autenticación propia. Los certificados públicos pueden revelar el nombre DNS del nodo en registros de transparencia de certificados; no se activa Funnel.
+
+Las cookies de un mismo nombre DNS pueden llegar a servicios de otros puertos. Se utiliza un nombre de cookie propio, pero el aislamiento completo requiere un nombre DNS distinto.

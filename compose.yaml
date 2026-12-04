@@ -17,7 +17,7 @@ services:
         max-size: "5m"
         max-file: "3"
     ports:
-      - "8097:8080"
+      - "${CICLORUTAS_BIND:-0.0.0.0}:8097:8080"
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
       CICLORUTAS_SECURE_COOKIE: "${CICLORUTAS_SECURE_COOKIE:-0}"

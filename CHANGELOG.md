@@ -1,3 +1,10 @@
+# 3.9.3
+
+- HTTPS privado mediante Tailscale Serve en puerto 10000, con comprobación previa de conflictos, verificación TLS y cookies y reversión limitada.
+- Publicación HTTP configurable, restringida a localhost al activar HTTPS. Se mantienen los otros servicios y no se habilita Funnel.
+- Nombre de cookie propio para evitar colisiones con otras aplicaciones; nueva sesión necesaria.
+- Gunicorn no confía en cabeceras de proxy; autenticación y CSRF sin cambios.
+
 # 3.9.2
 
 - Envío de GPX a la cuenta OnelapFit vinculada con validación local y remota, confirmación, identificador remoto y control de envíos duplicados o inciertos.

@@ -27,6 +27,12 @@ class SettingsTests(unittest.TestCase):
     def enable_demo(self):
         admin=self.app.test_client();self.login('admin','initial-password',admin)
         self.assertEqual(admin.put('/api/settings/system/demo',json={'enabled':True},headers={'X-CSRF-Token':self.token(admin)}).status_code,200)
+    def test_secure_cookie_has_distinct_name(self):
+        self.app.config['SESSION_COOKIE_SECURE']=True
+        response=self.app.test_client().get('/login',base_url='https://node.example.ts.net:10000')
+        cookies=response.headers.getlist('Set-Cookie')
+        self.assertTrue(any(c.startswith('ciclorutas_session=') and all(f in c for f in ('Secure','HttpOnly','SameSite=Lax')) for c in cookies))
+
     def test_demo_disabled_and_revoked(self):
         self.assertNotEqual(self.login('demo','demo').status_code,302)
         self.enable_demo();self.assertEqual(self.login('demo','demo').status_code,302)

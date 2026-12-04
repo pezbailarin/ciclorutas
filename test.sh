@@ -15,5 +15,6 @@ docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
     --user 1000:1000 -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app:/test-support \
     --mount "type=bind,src=$PWD/tests,dst=/tests,readonly" \
     --mount "type=bind,src=$PWD/backup_tools.py,dst=/test-support/backup_tools.py,readonly" \
+    --mount "type=bind,src=$PWD/https_setup.py,dst=/test-support/https_setup.py,readonly" \
     --mount "type=bind,src=$PWD/restore_photo_backup.py,dst=/test-support/restore_photo_backup.py,readonly" \
     --entrypoint python "$image" -m unittest discover -s /tests -v

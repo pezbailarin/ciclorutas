@@ -40,3 +40,5 @@ En 3.8.3 `test_mobvoi_service.py` comprueba umbral, solapamiento, identificadore
 Prueba de interfaz opcional: `python tests/verify_settings_browser.py` (Playwright, Chromium y Jinja2; API simulada, sin conexión externa).
 
 3.9.0: `test_planned_routes.py` prueba GPX, almacenamiento y restauración; `test_planned_routes.cjs` prueba filtros y ordenación; `test_app.py` incluye un caso de API y aislamiento deportivo. La validación visual y Docker queda pendiente en el dispositivo.
+
+3.9.3: `test_https_setup.py` comprueba conflictos de puertos, identificación del Serve privado y preservación de variables de entorno. `test_settings.py` comprueba el nombre y los atributos de la cookie. Docker y Tailscale reales requieren validación en el host.

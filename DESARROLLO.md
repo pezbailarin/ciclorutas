@@ -83,3 +83,7 @@ El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni cír
 En la ficha del Planificador, pulsa Enviar a OnelapFit y confirma. Se genera un GPX de navegación con el nombre y geometría vigentes, se valida localmente y mediante la previsualización remota y se envía a la cuenta vinculada. Comprueba el recorrido en la aplicación OnelapFit y transfiérelo al ciclocomputador desde ella. No se toca el GPX original ni las actividades.
 
 El identificador remoto y la huella de la geometría se guardan en SQLite; no se repite un envío idéntico registrado por Ciclorutas. Si cambia el trazado se permite crear otra ruta remota, no sobrescribir la anterior. Si el resultado del guardado es incierto, se bloquea el reenvío del mismo trazado para evitar duplicados; verifica la aplicación OnelapFit. No se consultan rutas subidas por otros medios ni se borra ninguna ruta remota. La exportación manual sigue disponible. No disponible en demo. API no oficial, sujeta a cambios. Referencia MIT: https://github.com/czdanika/onelapfit-sync (protocolo GPX preview/save); referencia complementaria MIT: https://github.com/jeromecornet/magpx (flujo antiguo basado en Mapbox, no incorporado).
+
+## HTTPS (3.9.3)
+
+`https_setup.py` es una herramienta del host, no una dependencia del contenedor. Compose permite configurar `CICLORUTAS_BIND`. Gunicorn no confía en cabeceras de proxy para esquema ni IP; se mantienen enlaces relativos y cookies Secure. No se introduce ProxyFix. Las pruebas del script simulan conflictos y restauración de variables.
