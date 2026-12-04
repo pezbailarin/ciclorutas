@@ -25,3 +25,7 @@ Solo se envían tras confirmación el nombre, descripción y geometría del reco
 Tailscale Serve termina TLS y limita el acceso a la tailnet según sus políticas. El backend escucha en localhost al activar el script. Se mantiene la autenticación propia. Los certificados públicos pueden revelar el nombre DNS del nodo en registros de transparencia de certificados; no se activa Funnel.
 
 Las cookies de un mismo nombre DNS pueden llegar a servicios de otros puertos. Se utiliza un nombre de cookie propio, pero el aislamiento completo requiere un nombre DNS distinto.
+
+## Exploración de recorridos
+
+La comparación geográfica del Planificador utiliza únicamente datos de actividades y GPX almacenados en el servidor propio. No envía recorridos a terceros para calcular coincidencias. Los vínculos con actividades se almacenan en SQLite y forman parte de las copias de seguridad. Las capas cartográficas siguen utilizando los proveedores elegidos por el usuario.

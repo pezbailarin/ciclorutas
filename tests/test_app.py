@@ -100,6 +100,36 @@ class AppTests(unittest.TestCase):
         with self.m.db() as conn:
             for table in ('planned_routes','planned_route_originals','planned_route_revisions'):self.assertEqual(conn.execute('SELECT count(*) FROM '+table).fetchone()[0],0)
 
+    def test_planner_exploration_api_and_links(self):
+        base='/api/planned-routes'
+        points=[[[40.12345+i*.004,-.23456,20] for i in range(3)]]
+        res=self.client.post(base+'/create',json={'name':'Prevista','modality':'Gravel','segments':points})
+        self.assertEqual(res.status_code,201);rid=res.get_json()['id'];url='/api/planner-exploration/'+rid
+        self.assertEqual(self.client.get(url+'?revision=2').status_code,409)
+        before=self.listing()
+        data=self.client.get(url+'?revision=1').get_json()
+        self.assertEqual(data['usable'],1);self.assertEqual(data['skipped'],0)
+        self.assertIsNone(data['next_after']);self.assertGreater(len(data['known']),0)
+        self.assertEqual(data['matches'][0]['id'],self.rid)
+        self.assertGreater(data['matches'][0]['planned_pct'],95)
+        self.assertEqual(self.client.get(url+'/links').get_json(),[])
+        self.assertEqual(self.client.post(url+'/links',json={'activity_id':'invalid'}).status_code,400)
+        linked=self.client.post(url+'/links',json={'activity_id':self.rid})
+        self.assertEqual(linked.status_code,200);self.assertEqual(linked.get_json(),[{'id':self.rid,'available':True}])
+        self.assertEqual(len(self.client.post(url+'/links',json={'activity_id':self.rid}).get_json()),1)
+        comparison=self.client.get(url+'?revision=1&activity='+self.rid).get_json()
+        self.assertGreater(comparison['matches'][0]['activity_pct'],95)
+        self.assertTrue(comparison['activity_paths'])
+        self.assertEqual(before,self.listing())
+        self.assertEqual(self.client.delete(url+'/links/'+self.rid).status_code,200)
+        self.assertEqual(self.client.get(url+'/links').get_json(),[])
+        self.client.post(url+'/links',json={'activity_id':self.rid})
+        self.assertEqual(self.client.delete(base+'/'+rid).status_code,200)
+        self.assertEqual(self.client.get(url+'?revision=1').status_code,404)
+        self.assertEqual(self.client.delete(base+'/'+rid+'?purge=1').status_code,200)
+        with self.m.db() as conn:
+            self.assertEqual(conn.execute('SELECT count(*) FROM planned_activity_links').fetchone()[0],0)
+
     def test_planner_duplicate_api(self):
         from test_planned_routes import GPX
         base='/api/planned-routes';before=self.listing()

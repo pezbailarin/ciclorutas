@@ -121,6 +121,9 @@ class PlannedStorageTests(unittest.TestCase):
     def test_demo_examples_only_in_supplied_connection(self):
         planner.seed(self.conn)
         self.assertEqual(self.conn.execute('SELECT count(*) FROM planned_routes').fetchone()[0],3)
+        for raw, in self.conn.execute('SELECT raw FROM planned_route_originals'):
+            self.assertNotIn(b'<time>',raw)
+            self.assertTrue(all(p[0]>42 for seg in gpx.parse(raw,'demo.gpx')['segments'] for p in seg))
         with contextlib.closing(sqlite3.connect(':memory:')) as other:
             planner.init(other);self.assertEqual(other.execute('SELECT count(*) FROM planned_routes').fetchone()[0],0)
 
@@ -129,11 +132,11 @@ class PlannedStorageTests(unittest.TestCase):
             root=Path(tmp);data=root/'data';backups=root/'backups';(data/'photos').mkdir(parents=True);backups.mkdir()
             with contextlib.closing(sqlite3.connect(data/'map.sqlite')) as db,db:
                 db.row_factory=sqlite3.Row;db.execute('CREATE TABLE poi (photo TEXT)');planner.init(db)
-                rid=planner.insert(db,GPX,'original.gpx',gpx.parse(GPX,'original.gpx'))['id'];db.execute('UPDATE planned_routes SET deleted=1 WHERE id=?',(rid,))
+                rid=planner.insert(db,GPX,'original.gpx',gpx.parse(GPX,'original.gpx'))['id'];db.execute('UPDATE planned_routes SET deleted=1 WHERE id=?',(rid,));db.execute('INSERT INTO planned_activity_links VALUES (?,?)',(rid,'activity-test'))
             with patch.multiple(backup_tools,ROOT=root,DATA=data,BACKUPS=backups),patch.dict('os.environ',{'BACKUP_EXTERNAL_MOUNT':'','BACKUP_EXTERNAL_DIR':''}):
                 backup_tools.backup();archive=next(backups.glob(backup_tools.PATTERN));dest=root/'restored';dest.mkdir();backup_tools.verify_extract(archive,dest)
             with contextlib.closing(sqlite3.connect(dest/'data/map.sqlite')) as db:
-                self.assertEqual(db.execute('SELECT id,deleted FROM planned_routes').fetchone(),(rid,1));self.assertEqual(db.execute('SELECT raw FROM planned_route_originals').fetchone()[0],GPX);self.assertEqual(db.execute('SELECT count(*) FROM planned_route_revisions').fetchone()[0],1)
+                self.assertEqual(db.execute('SELECT id,deleted FROM planned_routes').fetchone(),(rid,1));self.assertEqual(db.execute('SELECT raw FROM planned_route_originals').fetchone()[0],GPX);self.assertEqual(db.execute('SELECT count(*) FROM planned_route_revisions').fetchone()[0],1);self.assertEqual(db.execute('SELECT activity_id FROM planned_activity_links').fetchone()[0],'activity-test')
             self.assertFalse((dest/'data/imports').exists())
 
 if __name__=='__main__':unittest.main()

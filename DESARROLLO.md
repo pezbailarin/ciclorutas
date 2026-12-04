@@ -87,3 +87,9 @@ El identificador remoto y la huella de la geometría se guardan en SQLite; no se
 ## HTTPS (3.9.3)
 
 `https_setup.py` es una herramienta del host, no una dependencia del contenedor. Compose permite configurar `CICLORUTAS_BIND`. Gunicorn no confía en cabeceras de proxy para esquema ni IP; se mantienen enlaces relativos y cookies Secure. No se introduce ProxyFix. Las pruebas del script simulan conflictos y restauración de variables.
+
+## Prevención de credenciales en Git
+
+El repositorio excluye `IMMICH_KEY`, archivos `.env` reales, claves y datos locales. Como protección adicional, ejecuta `python3 git_guard.py` antes de confirmar cambios. Para activar el hook local incluido, comprueba primero `git config --get core.hooksPath` y si existe un hook propio en `.git/hooks/pre-commit`. Si no hay ninguno, ejecuta `git config --local core.hooksPath .githooks`. No se activa automáticamente para no reemplazar configuraciones existentes.
+
+El hook inspecciona el índice de Git, bloquea nombres de archivos privados y patrones de secretos conocidos sin mostrar sus valores; revisa blobs de texto de hasta 2 MiB. No es un escáner exhaustivo, no detecta todos los tokens y no sustituye la revisión de GitHub, la rotación de claves o la protección de ramas. Los datos expresamente autorizados de la demo tienen excepciones limitadas por nombre.

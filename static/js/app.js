@@ -68,16 +68,16 @@
       select.setAttribute('aria-label','Tipo de mapa');
       for(const [category,names] of mapGroups){const group=document.createElement('optgroup');group.label=category;for(const name of names){if(!hasBase(name))continue;const option=document.createElement('option');option.value=name;option.textContent=name;group.append(option);}select.append(group);}
       const extra=el('div','','map-extra');extra.append(el('div','Capas adicionales','map-extra-title'));
-      for(const [key,text] of [['cycling','Itinerarios ciclistas'],['mtb','Rutas MTB']]){const line=document.createElement('label');const check=document.createElement('input');check.type='checkbox';try{check.checked=localStorage.getItem('ciclorutas.overlay.'+key)==='true'}catch(_){};if(check.checked)trailLayers[key].addTo(map);check.onchange=()=>{if(check.checked)trailLayers[key].addTo(map);else map.removeLayer(trailLayers[key]);try{localStorage.setItem('ciclorutas.overlay.'+key,String(check.checked))}catch(_){}};line.append(check,document.createTextNode(text));extra.append(line);
-        if(key==='cycling'){
+      for(const [key,text] of [['cycling','Itinerarios ciclistas'],['mtb','Rutas MTB']]){const line=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=readMapPref('ciclorutas.overlay.'+key)==='true';if(check.checked)trailLayers[key].addTo(map);check.onchange=()=>{if(check.checked)trailLayers[key].addTo(map);else map.removeLayer(trailLayers[key]);writeMapPref('ciclorutas.overlay.'+key,String(check.checked));};line.append(check,document.createTextNode(text));extra.append(line);
+        {
           const opacityRow=el('div','','cycling-opacity');
           const opacityLabel=el('div','','cycling-opacity-label');
           opacityLabel.append(el('span','Opacidad'));const value=el('span','');opacityLabel.append(value);
-          const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.step='5';slider.setAttribute('aria-label','Opacidad de itinerarios ciclistas');
-          const stored=readMapPref('ciclorutas.overlay.cycling.opacity');
+          const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.step='5';slider.setAttribute('aria-label','Opacidad de '+text.toLowerCase());
+          const stored=readMapPref('ciclorutas.overlay.'+key+'.opacity');
           slider.value=stored!==null&&Number.isFinite(Number(stored))?String(Math.max(0,Math.min(100,Number(stored)))):'100';
-          function applyOpacity(){const percent=Number(slider.value);trailLayers.cycling.setOpacity(percent/100);value.textContent=percent+'%';}
-          slider.addEventListener('input',()=>{applyOpacity();writeMapPref('ciclorutas.overlay.cycling.opacity',slider.value);});
+          function applyOpacity(){const percent=Number(slider.value);trailLayers[key].setOpacity(percent/100);value.textContent=percent+'%';}
+          slider.addEventListener('input',()=>{applyOpacity();writeMapPref('ciclorutas.overlay.'+key+'.opacity',slider.value);});
           opacityRow.append(opacityLabel,slider);extra.append(opacityRow);applyOpacity();
           opacityRow.hidden=!check.checked;check.addEventListener('change',()=>{opacityRow.hidden=!check.checked;});
         }
@@ -98,7 +98,7 @@
     function routeStyle(){return {color:highContrastMap()?'#ffdf38':'#287b68',weight:highContrastMap()?5:4,opacity:1,className:'standard-track',smoothFactor:0};}
     function applyTrackStyle(line){line.setStyle({...routeStyle(),...(all&&bikeMapColor?{color:Bikes.get(line.options.bikeId)?.color||'#9ca3af'}:{})}); const path=line.getElement(); if(path)path.classList.remove('satellite-track');}
 
-    map.setView([39.9864, -0.0513], 11);
+    map.setView(demoPrefix?[43.15,-1.65]:[39.9864,-0.0513], 11);
     const tracks = L.layerGroup().addTo(map);
     const outlinePane=map.createPane('routeOutlinePane');outlinePane.style.zIndex='390';outlinePane.style.pointerEvents='none';
     const outlines=L.layerGroup().addTo(map);const outlineRenderer=L.svg({pane:'routeOutlinePane'});
@@ -229,7 +229,7 @@
       document.addEventListener('pointerdown',e=>{if(!picker.contains(e.target))open(false)});
       for(const [value,label] of [['off','Uniforme'],['absolute','Velocidad absoluta'],['relative','Velocidad relativa'],['grade','Pendiente'],['hr','Frecuencia cardíaca'],['cad','Cadencia'],['alt','Altitud'],['bike','Por bicicleta']]){const b=el('button',label);b.type='button';b.dataset.mode=value;b.setAttribute('role','menuitemradio');b.onclick=()=>{if(all){bikeMapColor=value==='bike';try{localStorage.setItem('ciclorutas.track.bike',String(bikeMapColor))}catch(_){}open(false);updateSpeedTrack();return;}colorBySpeed=value!=='off';if(colorBySpeed)speedScale=value;try{localStorage.setItem('ciclorutas.track.speed',String(colorBySpeed));localStorage.setItem('ciclorutas.track.scale',speedScale)}catch(_){}open(false);updateSpeedTrack();};speedMenu.append(b);}
       const kmLabel=el('label','','km-option');const kmCheck=document.createElement('input');kmCheck.type='checkbox';kmCheck.checked=kmMarks;kmCheck.onchange=()=>{kmMarks=kmCheck.checked;try{localStorage.setItem('ciclorutas.track.km',String(kmMarks))}catch(_){}updateSpeedTrack();};kmLabel.append(kmCheck,document.createTextNode(' Marcas cada 5 km'));speedMenu.append(kmLabel);
-      syncSpeedMenu();fitButton=el('button','Encuadrar');fitButton.type='button';fitButton.title='Volver a encuadrar la ruta completa';fitButton.onclick=()=>{if(routeBounds?.isValid())map.fitBounds(routeBounds,{padding:[24,24]});};box.append(fitButton,mapPicker.onAdd());L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);return box;};toolControl.addTo(map);
+      syncSpeedMenu();fitButton=el('button','Encuadrar');fitButton.type='button';fitButton.title='Volver a encuadrar la ruta completa';fitButton.onclick=()=>{const bounds=plannerActive&&exploreBounds?.isValid()?exploreBounds:routeBounds;if(bounds?.isValid())map.fitBounds(bounds,{padding:[24,24]});};box.append(fitButton,mapPicker.onAdd());L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);return box;};toolControl.addTo(map);
     const keyControl=L.control({position:'bottomright'});let keyNode;
     keyControl.onAdd=()=>{keyNode=L.DomUtil.create('div','speed-key');keyNode.textContent='Velocidad · km/h';const row=el('div');for(const [color,label] of [...bands,['#8b9297','Sin dato']]){const span=el('span');const i=el('i');i.style.background=color;span.append(i,document.createTextNode(label));row.append(span);}keyNode.append(row);keyNode.hidden=true;return keyNode;};keyControl.addTo(map);
     const heatControl=L.control({position:'bottomright'});let heatKey,heatInfo,heatGradient,heatScopeCheck;
@@ -1315,7 +1315,41 @@
     const plannerRenderer=L.canvas({pane:'plannerTrackPane',padding:.3});
     const plannerLayer=L.layerGroup().addTo(map);
     let activityView='map',planView='routes';
-    function clearPlannerMap(){plannerLayer.clearLayers();directionPoints=[];directions.clearLayers();pendingBounds=null;routeBounds=null;clearProfileMarker();}
+    const explorationLayer=L.layerGroup().addTo(map),plannerHeatLayer=L.layerGroup().addTo(map);
+    let exploreBounds=null,planHeatToken=0,planHeatPaths=null,planHeatSize=null;
+    const explorationColors=Ciclorutas.PlannerExploration.colors;
+    let explorationKey;
+    const explorationControl=L.control({position:'topright'});
+    explorationControl.onAdd=()=>{explorationKey=L.DomUtil.create('div','plan-explore-key');explorationKey.hidden=true;L.DomEvent.disableClickPropagation(explorationKey);L.DomEvent.disableScrollPropagation(explorationKey);return explorationKey;};explorationControl.addTo(map);
+    function clearExploreHeat(){++planHeatToken;planHeatPaths=null;planHeatSize=null;plannerHeatLayer.clearLayers();}
+    function clearExplore(){explorationLayer.clearLayers();clearExploreHeat();exploreBounds=null;explorationKey.hidden=true;}
+    function drawExplore(groups,actual=null){
+      if(!plannerActive||plannedEditor.active())return;
+      explorationLayer.clearLayers();exploreBounds=null;
+      if(actual)clearExploreHeat();
+      const opts={renderer:plannerRenderer,pane:'plannerTrackPane',interactive:false,smoothFactor:0,lineCap:'round',lineJoin:'round'};
+      for(const key of ['known','fresh'])if(groups[key]?.length)L.polyline(groups[key],{...opts,color:explorationColors[key],weight:5,opacity:1}).addTo(explorationLayer);
+      if(actual?.length){L.polyline(actual,{...opts,color:explorationColors.actual,weight:4,opacity:1,dashArray:'6 6'}).addTo(explorationLayer);exploreBounds=L.latLngBounds([]);if(routeBounds?.isValid())exploreBounds.extend(routeBounds);for(const path of actual)if(path.length)exploreBounds.extend(L.latLngBounds(path));if(exploreBounds.isValid()){if(mobile.matches&&main.dataset.view!=='map')pendingBounds=exploreBounds;else map.fitBounds(exploreBounds,{padding:[24,24]});}}
+      explorationKey.replaceChildren();for(const [k,t] of [['known','Conocido'],['fresh','Sin coincidencia'],...(actual?[['actual','Realizado']]:[])]){const n=el('span'),i=el('i');i.style.background=explorationColors[k];n.append(i,document.createTextNode(t));explorationKey.append(n);}explorationKey.hidden=false;
+    }
+    function drawPlannerHeat(){
+      if(!plannerActive||!planHeatPaths)return;
+      const zoom=map.getZoom(),size=Heat.lineResolution(zoom),weight=Heat.lineWeight(zoom);
+      if(planHeatSize===size){plannerHeatLayer.eachLayer(l=>l.setStyle({weight:weight+(l.options.heatHalo?3:0)}));return;}
+      planHeatSize=size;const data=Heat.lines(planHeatPaths,size);plannerHeatLayer.clearLayers();heatPane.style.opacity=String(heatOpacity/100);
+      for(const [bucket,paths] of [...data.groups].sort((a,b)=>a[0]-b[0]))L.polyline(paths,{renderer:heatRenderer,pane:'routeHeatPane',color:Heat.color(bucket+1,12),weight:weight+3,opacity:.18,heatHalo:true,interactive:false,smoothFactor:0}).addTo(plannerHeatLayer);
+      for(const [bucket,paths] of [...data.groups].sort((a,b)=>a[0]-b[0]))L.polyline(paths,{renderer:heatRenderer,pane:'routeHeatPane',color:Heat.color(bucket+1,12),weight,opacity:1,interactive:false,smoothFactor:0}).addTo(plannerHeatLayer);
+    }
+    map.on('zoomend',drawPlannerHeat);
+    async function exploreHeat(enable,valid=()=>true){
+      clearExploreHeat();if(!enable||!plannerActive)return;
+      const token=planHeatToken,alive=()=>plannerActive&&!plannedEditor.active()&&token===planHeatToken&&valid();
+      const activities=await api('/api/routes');if(!alive())return;
+      const ids=activities.filter(r=>!r.error).map(r=>r.id),paths=[];let errors=0;
+      for(let i=0;i<ids.length;i+=10){const data=await api('/api/tracks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:ids.slice(i,i+10)})});if(!alive())return;paths.push(...data.tracks.map(r=>r.points||[]));errors+=data.errors.length;}
+      if(!alive())return;planHeatPaths=paths;drawPlannerHeat();return {errors,count:paths.length};
+    }
+    function clearPlannerMap(){clearExplore();plannerLayer.clearLayers();directionPoints=[];directions.clearLayers();pendingBounds=null;routeBounds=null;clearProfileMarker();}
     function drawPlanned(route,others,showAll,fit){
       if(!plannerActive)return;clearPlannerMap();profile=[];smoothProfile=[];profileHover=null;profileRoute='';
       const bounds=L.latLngBounds([]);const add=(segments,chosen,id)=>{for(const pts of segments){if(!pts.length)continue;const coords=chosen?pts.map(p=>p.slice(0,2)):pts;bounds.extend(L.latLngBounds(coords));if(coords.length<2)continue;const opts={renderer:plannerRenderer,pane:'plannerTrackPane',smoothFactor:0,lineCap:'round',lineJoin:'round',bubblingMouseEvents:false};if(chosen)L.polyline(coords,{...opts,color:'#202522',weight:7,opacity:.85,interactive:false}).addTo(plannerLayer);const line=L.polyline(coords,{...opts,color:chosen?'#36a67c':'#608d86',weight:chosen?4.8:3,opacity:chosen?1:.6,interactive:!chosen}).addTo(plannerLayer);if(!chosen)line.on('click',()=>planner.choose(id));}};
@@ -1337,7 +1371,7 @@
     }
     const mapLocation=Ciclorutas.MapLocation.init(map,L);
     const plannedEditor=Ciclorutas.PlannedEditor.init({map,L,draw:drawPlanned,showMap:()=>showView('map'),finish:id=>planner.editorFinished(id),confirm:Ciclorutas.askConfirm});
-    planner=Ciclorutas.Planner.init({editor:plannedEditor,draw:drawPlanned,status,showMap:()=>{if(mobile.matches)showView('map');},showDetails:()=>{if(mobile.matches)showView('details');}});
+    planner=Ciclorutas.Planner.init({editor:plannedEditor,draw:drawPlanned,explore:drawExplore,clearExplore,exploreHeat,status,showMap:()=>{if(mobile.matches)showView('map');},showDetails:()=>{if(mobile.matches)showView('details');}});
     $('activitiesMode').onclick=()=>switchWorkspace(false);$('plannerMode').onclick=()=>switchWorkspace(true);
     installTooltips();
     load();

@@ -11,12 +11,14 @@ from pathlib import Path
 from limits import MAX_ACTIVITY_BYTES
 import planned_gpx
 import brouter_client
+import planner_exploration
 
 MODALITIES=('Sin clasificar','Gravel','Carretera','MTB','Cicloturismo')
 FIELDS='id,name,description,modality,favorite,tags,created,modified,deleted,revision,distance,ascent,descent,alt_min,alt_max,alt_complete,circular,point_count'
 
 
 def init(conn):
+    planner_exploration.init(conn)
     conn.execute('''CREATE TABLE IF NOT EXISTS planned_departures (id TEXT PRIMARY KEY, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL)''')
     conn.execute('''CREATE TABLE IF NOT EXISTS planned_routes (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, modality TEXT NOT NULL,
@@ -168,9 +170,11 @@ def duplicate_route(conn, rid, body, parsed=None):
 
 
 def seed(conn):
-    # Explicitly synthetic examples, only in the isolated demo database.
-    for i,(name,mode) in enumerate((('Costa · demo','Gravel'),('Colinas · demo','Carretera'),('Paseo · demo','Cicloturismo'))):
-        points=[[39.95+j*.012*(i+1),-.05+(.015 if j%2 else 0),15+i*40+j*(i+1)*4,0] for j in range(5)]
+    # Demo only; remove timestamps and personal metadata from the supplied example.
+    raw=Path(__file__).with_name('demo_assets').joinpath('etxalar.gpx').read_bytes()
+    insert(conn,raw,'etxalar.gpx',planned_gpx.parse(raw,'etxalar.gpx'),'Sin clasificar')
+    for i,(name,mode,lat,lon) in enumerate((('Colinas · demo','Carretera',43.2,-1.7),('Paseo · demo','Cicloturismo',42.8,-1.65))):
+        points=[[lat+j*.012*(i+1),lon+(.015 if j%2 else 0),15+i*40+j*(i+1)*4,0] for j in range(5)]
         raw=planned_gpx.export(name,'Recorrido ficticio de demostración.',[points]); filename=f'demo-plan-{i}.gpx'
         insert(conn,raw,filename,planned_gpx.parse(raw,filename),mode)
 
@@ -307,7 +311,7 @@ def register(app, db, onelap=None):
             if request.method=='DELETE':
                 if request.args.get('purge')=='1':
                     if not r['deleted']: return jsonify(error='Envía primero la ruta a la papelera'),409
-                    for table in ('planned_route_originals','planned_route_revisions'): conn.execute('DELETE FROM '+table+' WHERE route_id=?',(rid,))
+                    for table in ('planned_route_originals','planned_route_revisions','planned_activity_links'): conn.execute('DELETE FROM '+table+' WHERE route_id=?',(rid,))
                     conn.execute('DELETE FROM planned_routes WHERE id=?',(rid,))
                 else: conn.execute('UPDATE planned_routes SET deleted=1,modified=? WHERE id=?',(now(),rid))
                 return jsonify(ok=True)

@@ -50,3 +50,19 @@ data-backup-*/
 !planned_gpx.py
 
 !brouter_client.py
+
+# Nunca incorporar secretos, incluso en directorios permitidos
+**/IMMICH_KEY
+**/IMMICH_API_KEY
+**/ONELAP_KEY
+**/MOBVOI_KEY
+**/.env
+**/*.key
+**/*.pem
+
+!planner_exploration.py
+
+IMMICH_KEY
+IMMICH_API_KEY
+ONELAP_KEY
+MOBVOI_KEY

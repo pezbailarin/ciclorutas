@@ -1,85 +1,116 @@
 # Ciclorutas
 
-Tu archivo personal de rutas en bicicleta. Consulta tus recorridos en un mapa, analiza tus salidas y conserva recuerdos mediante anotaciones y fotografías. Se instala en tu propio servidor y funciona desde el navegador del ordenador o móvil.
+**Tus salidas en bicicleta, tus estadísticas y tus próximos recorridos, en tu propio servidor.**
+
+Ciclorutas es una aplicación web autohospedada para organizar, analizar y planificar rutas en bicicleta. Está pensada especialmente para usuarios de ciclocomputadores compatibles con OnelapFit que desean automatizar la gestión de sus actividades y preparar nuevos recorridos desde una única aplicación.
+
+No es obligatorio utilizar OnelapFit: también puedes importar tus actividades directamente mediante archivos FIT, GPX y TCX. Ciclorutas funciona de forma independiente, sin necesidad de Endurain ni de sincronizadores externos.
+
+Se instala con Docker en un servidor propio, y se utiliza desde cualquier navegador.
+
+![Vista de actividades de Ciclorutas](docs/screenshots/actividades.webp)
+
+## Integración con OnelapFit
+
+La integración nativa con OnelapFit permite automatizar la gestión de tus salidas:
+
+- Descargar el histórico de actividades y sincronizar automáticamente las nuevas salidas.
+- Conservar los archivos originales en tu servidor.
+- Consultar y analizar los datos registrados por el ciclocomputador.
+- Crear o modificar recorridos y enviarlos directamente a tu cuenta de OnelapFit para transferirlos al ciclocomputador desde su aplicación móvil.
+
+Una vez vinculada la cuenta, no necesitas exportar e importar manualmente cada actividad. La integración utiliza una API no oficial de OnelapFit internacional, por lo que su disponibilidad depende del servicio externo.
 
 ## Características
 
-- Historial de actividades, búsqueda, calendario y estadísticas.
-- Mapas de rutas individuales, recorridos conjuntos y mapa de calor.
-- Perfil de altitud, velocidad y sensores disponibles en el ciclocomputador.
-- Puntos de interés, fotografías, anotaciones y exportación GPX.
-- Sincronización nativa opcional con OnelapFit y originales internos.
-- Integración opcional con Immich y datos meteorológicos estimados.
-- Copias de seguridad y restauración.
+### Actividades y análisis deportivo
+
+- Historial de salidas, búsqueda, filtros y calendario.
+- Cartografía interactiva, perfiles de altura y mapa de calor.
+- Análisis de distancia, desnivel, velocidad, frecuencia cardíaca, cadencia y potencia, según los datos disponibles.
+- Estadísticas históricas, récords personales, zonas deportivas y objetivos.
+- Comparación de actividades y gestión de registros duplicados.
+- Gestión de bicicletas, kilometraje, mantenimiento y gastos.
+
+![Gestión de bicicletas](docs/screenshots/bicicletas.webp)
+
+### Planificador de recorridos
+
+- Catálogo independiente de rutas con favoritos, etiquetas y modalidades.
+- Importación y exportación GPX, conservando el archivo original.
+- Creación y edición de recorridos mediante BRouter, con perfiles gravel, carretera, MTB y cicloturismo, además de trazado manual.
+- Modificación de tramos sin recalcular el resto de la ruta.
+- Puntos de salida habituales, conexiones de ida y vuelta, recorte, inversión y unión de recorridos.
+- Duplicación y creación de variantes sin alterar el recorrido de partida.
+- Envío de recorridos a OnelapFit.
+- Exploración de caminos aparentemente nuevos, superposición con el mapa de calor y comparación de recorridos previstos y realizados.
+
+![Editor de recorridos](docs/screenshots/planificador.webp)
+
+Las rutas del Planificador no se contabilizan en las estadísticas de las actividades realizadas.
+
+### Fotografías, integraciones y datos personales
+
+- Anotaciones, puntos de interés y fotografías asociados a las rutas.
+- Integración opcional con Immich para incorporar fotografías de las salidas automáticamente.
+- Integración complementaria con Mobvoi para recuperar actividades de ciclismo que no estén ya registradas.
+- Información meteorológica estimada, temas claro y oscuro e interfaz adaptable.
+- Autenticación propia, credenciales de integraciones cifradas y copias de seguridad de los datos y archivos originales.
 
 ## Instalación
 
-Necesitas un equipo Linux con Docker Compose, Python 3 (para las copias) y archivos de actividades FIT, GPX o TCX. Una Raspberry Pi es suficiente. No es obligatorio utilizar un GEOID ni Endurain.
+### Requisitos
 
-Descarga el proyecto y abre una terminal en su carpeta. Ejecuta:
+Un equipo Linux con Docker, Docker Compose y Python 3 para las herramientas de mantenimiento. Se necesita conexión a Internet para la instalación y los servicios externos. Una Raspberry Pi es suficiente.
+
+### Puesta en marcha
+
+Descarga el repositorio y ejecuta:
 
 ```sh
+git clone https://github.com/pezbailarin/ciclorutas.git
+cd ciclorutas
 mkdir -p data backups
 cp -n .env.example .env
 chmod 600 .env
 ```
 
-Comprueba `id -u` e `id -g`. Si no son 1000, ajusta los dos valores correspondientes en `.env`. La carpeta `data` debe ser escribible por ese usuario. Importa archivos desde Mis rutas o vincula OnelapFit en Configuración. Los originales se almacenan en `data/`.
+Consulta `id -u` e `id -g`. Si no son 1000, ajusta `CICLORUTAS_UID` y `CICLORUTAS_GID` en `.env`. La carpeta `data/` debe ser escribible por el usuario configurado.
 
 ```sh
 docker compose up -d --build
 docker compose ps
 ```
 
-Abre `http://IP-DEL-SERVIDOR:8097` en tu navegador. La primera instalación necesita Internet. Desde 3.4.0 se requiere iniciar sesión. Usuario `admin`; contraseña inicial generada en `data/.admin-password` (consulta con `cat data/.admin-password`). La demo usa `demo / demo` cuando se habilita en Configuración → Sistema (desactivada por defecto). No publiques directamente en Internet: utiliza HTTPS mediante un proxy de confianza o Tailscale.
+Abre `http://IP-DEL-SERVIDOR:8097` desde tu red local. El usuario inicial es `admin` y la contraseña se genera automáticamente:
 
-## Actualizar
+```sh
+cat data/.admin-password
+```
 
-**De 3.6.2 o anterior a 3.6.3: sigue obligatoriamente [MIGRACION-3.6.3.md](MIGRACION-3.6.3.md) antes de recrear Docker.** Las copias anteriores no incluían los originales externos.
+### Acceso seguro mediante HTTPS
 
-Desde la carpeta de la instalación, ejecuta `./backup.sh` y `docker compose stop`. Extrae el contenido de la carpeta del nuevo ZIP sobre la instalación conservando `.env`, `data/`, `fit-history/` y `backups/` (o actualiza el código con Git si utilizas un repositorio). Ejecuta `docker compose up -d --build` y recarga el navegador.
+Si utilizas Tailscale, puedes configurar el acceso HTTPS privado sin abrir puertos en el router ni instalar un proxy adicional. Con Tailscale conectado y MagicDNS y HTTPS habilitados, ejecuta en el servidor:
 
-## Más información
+```sh
+./setup-https.sh
+```
+
+El asistente configura Tailscale Serve y muestra la dirección de acceso. También es posible utilizar otro proxy inverso de confianza; consulta la documentación de configuración.
+
+No publiques directamente el puerto HTTP en Internet. Utiliza HTTPS antes de introducir credenciales de integraciones. La geolocalización del navegador requiere un contexto seguro y permiso del usuario.
+
+### Configuración inicial
+
+Desde el menú Configuración puedes vincular OnelapFit y ajustar la sincronización automática, conectar Immich o Mobvoi y personalizar tu perfil. Si no utilizas ninguna integración, importa tus archivos desde la interfaz de actividades.
+
+La cuenta de demostración es opcional, está desactivada por defecto y utiliza datos aislados de los del administrador.
+
+## Documentación
 
 - [Manual de uso](MANUAL.md)
 - [Configuración e integraciones](CONFIGURACION.md)
 - [Copias de seguridad y recuperación](RESPALDOS.md)
 - [Privacidad y seguridad](PRIVACIDAD.md)
-- [Desarrollo, pruebas y GitHub](DESARROLLO.md)
 - [Historial de cambios](CHANGELOG.md)
 
-## Planificador (3.9.0)
-
-Catálogo independiente de recorridos GPX, con filtros, favoritos, etiquetas, mapa, perfil, exportación y papelera. No afecta al kilometraje deportivo. El editor de geometría y envío a OnelapFit se incorporarán en versiones posteriores.
-
-## Variantes de recorridos (3.9.1.3)
-
-En el editor de una ruta existente, **Guardar** actualiza esa ruta y **Guardar como nueva ruta** crea una variante con nombre propio sin cambiar la anterior. En Detalles, **Duplicar ruta** copia el recorrido vigente sin entrar al editor. Se copian la descripción, modalidad, etiquetas y favorito; la nueva ruta tiene identificador e historial propios y conserva el GPX original byte a byte. Eliminar una copia no afecta a las demás. La importación normal sigue detectando GPX idénticos.
-
-## Editor de recorridos (3.9.1.2)
-Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualmente, invertir, recortar, cerrar un circuito y cambiar su inicio, con deshacer/rehacer. Los cambios se guardan como revisiones independientes. Se puede editar el nombre desde la cabecera. Exportar GPX devuelve el original sin cambios mientras la geometría no se haya editado (incluido su nombre interno); tras editarla genera un GPX del recorrido vigente. Descargar GPX original conserva siempre los bytes originales. Los puntos manuales no tienen elevación conocida. Selecciona Gravel, Carretera, MTB o Cicloturismo para calcular cada nuevo tramo con BRouter remoto, o Manual para líneas rectas. El recorrido previo se conserva. BRouter puede ajustar los extremos a vías cercanas (hasta 100 m); revisa las conexiones en el mapa. Si falla el servicio, el borrador no cambia. Cancela o pulsa × para salir; los cambios pendientes requieren confirmación.
-
-### Edición avanzada (3.9.1.2)
-
-- Modificar tramo intermedio: pulsa dos vértices del mismo segmento, añade hasta diez puntos de paso opcionales en orden de marcha y pulsa Calcular tramo. El exterior del intervalo queda intacto.
-- Conservar entre dos puntos: recorta ambos extremos, manteniendo los saltos de segmento.
-- Guardar punto de salida: escribe un nombre y pulsa el mapa. Se guarda inmediatamente en SQLite, independientemente de Guardar recorrido. En Salidas y unión de rutas puedes eliminarlo.
-- Ida y vuelta: selecciona una salida habitual y conecta ambos extremos del recorrido. Unir al final: selecciona otra ruta del catálogo y calcula la conexión entre ambas. La segunda ruta queda intacta.
-- Las operaciones geométricas avanzadas se deshacen en un único paso. Si falla un cálculo, no se aplica ningún cambio. BRouter recibe los extremos de cada tramo; puede ajustar los puntos a vías cercanas. Manual no usa la red.
-
-
-## Salida y ubicación actual (3.9.1.4)
-
-En el editor, selecciona **Establecer salida** y pulsa sobre el mapa. En una ruta nueva fija el primer punto y pasa a Añadir al final. En un circuito exactamente cerrado selecciona un punto del trazado para cambiar su inicio sin alterar su geometría ni sentido. En rutas abiertas añade una conexión al inicio según el perfil elegido. Los marcadores identifican Salida y Fin (o Salida / Fin).
-
-El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. HTTPS se implantará en la PWA.
-
-## Envío de recorridos (3.9.2)
-
-En la ficha del Planificador, pulsa Enviar a OnelapFit y confirma. Se genera un GPX de navegación con el nombre y geometría vigentes, se valida localmente y mediante la previsualización remota y se envía a la cuenta vinculada. Comprueba el recorrido en la aplicación OnelapFit y transfiérelo al ciclocomputador desde ella. No se toca el GPX original ni las actividades.
-
-El identificador remoto y la huella de la geometría se guardan en SQLite; no se repite un envío idéntico registrado por Ciclorutas. Si cambia el trazado se permite crear otra ruta remota, no sobrescribir la anterior. Si el resultado del guardado es incierto, se bloquea el reenvío del mismo trazado para evitar duplicados; verifica la aplicación OnelapFit. No se consultan rutas subidas por otros medios ni se borra ninguna ruta remota. La exportación manual sigue disponible. No disponible en demo. API no oficial, sujeta a cambios. Referencia MIT: https://github.com/czdanika/onelapfit-sync (protocolo GPX preview/save); referencia complementaria MIT: https://github.com/jeromecornet/magpx (flujo antiguo basado en Mapbox, no incorporado).
-
-## HTTPS privado (3.9.3)
-
-Después de actualizar y pasar las pruebas, ejecuta `./setup-https.sh` en la Raspberry. Configura Tailscale Serve privado en el puerto 10000, verifica TLS y cookies y conserva los servicios existentes. Consulta CONFIGURACION.md para reversión y comprobaciones.

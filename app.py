@@ -31,7 +31,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.9.3'
+VERSION = '3.9.4'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -1200,6 +1200,7 @@ def purge_route(route_id):
         photos = [r[0] for r in conn.execute('SELECT photo FROM poi WHERE route=? AND photo IS NOT NULL', (route_id,))]
         conn.execute('INSERT OR IGNORE INTO purged_routes VALUES (?)', (route_id,))
         conn.execute('DELETE FROM hidden_routes WHERE id=?', (route_id,))
+        conn.execute('DELETE FROM planned_activity_links WHERE activity_id=?', (route_id,))
         conn.execute('DELETE FROM poi WHERE route=?', (route_id,))
         for table in ('route_names', 'route_notes', 'personalized_routes', 'route_bikes', 'route_added'):
             conn.execute(f'DELETE FROM {table} WHERE id=?', (route_id,))
@@ -1906,7 +1907,9 @@ def onelap_config(action=None):
     except Exception: return jsonify(error='No se pudo completar la operación con Onelap. Comprueba la conexión y las credenciales.'),502
 
 import planned_routes
+import planner_exploration
 planned_routes.register(app, db, None if DEMO_ROOT else onelap)
+planner_exploration.register(app, db, all_route_files, comparison_geometry, activity_stamp, log_fit_error)
 if DEMO_ROOT:
     with db() as conn: planned_routes.seed(conn)
 

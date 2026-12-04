@@ -1,3 +1,12 @@
+# 3.9.4
+
+- Exploración del Planificador: clasificación aproximada de intervalos conocidos y sin coincidencia, distancia ponderada, análisis por lotes, mapa de calor opcional y sugerencias de coincidencias.
+- Vínculos independientes entre actividades y rutas planificadas, con comparación geográfica y limpieza al eliminar definitivamente.
+- Opacidad independiente de las capas de itinerarios ciclistas y MTB; menú principal con controles unificados.
+- Geolocalización: segunda lectura si es poco precisa y protección frente a desplazamientos con error estimado superior a 1 km.
+- README de presentación con capturas reales de la demo; nuevo GPX de Etxalar sin tiempos ni metadatos personales y ejemplos ficticios en Navarra.
+- Exclusiones de credenciales reforzadas y comprobación preventiva opcional de archivos preparados para Git.
+
 # 3.9.3
 
 - HTTPS privado mediante Tailscale Serve en puerto 10000, con comprobación previa de conflictos, verificación TLS y cookies y reversión limitada.

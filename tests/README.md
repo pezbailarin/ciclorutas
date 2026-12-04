@@ -42,3 +42,5 @@ Prueba de interfaz opcional: `python tests/verify_settings_browser.py` (Playwrig
 3.9.0: `test_planned_routes.py` prueba GPX, almacenamiento y restauración; `test_planned_routes.cjs` prueba filtros y ordenación; `test_app.py` incluye un caso de API y aislamiento deportivo. La validación visual y Docker queda pendiente en el dispositivo.
 
 3.9.3: `test_https_setup.py` comprueba conflictos de puertos, identificación del Serve privado y preservación de variables de entorno. `test_settings.py` comprueba el nombre y los atributos de la cookie. Docker y Tailscale reales requieren validación en el host.
+
+Exploración: `test_planner_exploration.py` verifica cobertura ponderada, sentido inverso, trayectos paralelos, cruces, saltos, vértices y límites. `test_planner_exploration.cjs` verifica combinación de intervalos y geometría. `test_app.py` incluye integración de API, vínculos y aislamiento deportivo. La prueba de backup del catálogo comprueba también los vínculos.

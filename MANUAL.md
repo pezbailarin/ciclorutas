@@ -153,9 +153,9 @@ Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualm
 
 ## Salida y ubicación actual (3.9.1.4)
 
-En el editor, selecciona **Establecer salida** y pulsa sobre el mapa. En una ruta nueva fija el primer punto y pasa a Añadir al final. En un circuito exactamente cerrado selecciona un punto del trazado para cambiar su inicio sin alterar su geometría ni sentido. En rutas abiertas añade una conexión al inicio según el perfil elegido. Los marcadores identifican Salida y Fin (o Salida / Fin).
+En el editor, selecciona **Establecer salida** y pulsa sobre el mapa. En una ruta nueva fija el primer punto y pasa a Añadir al final. En un circuito exactamente cerrado selecciona un punto del trazado para cambiar su inicio sin alterar su geometría ni sentido. En rutas abiertas añade una conexión al inicio según el perfil elegido. El punto de salida y la bandera de llegada identifican los extremos, sin etiquetas.
 
-El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. HTTPS se implantará en la PWA.
+El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. El acceso HTTPS privado se puede configurar con Tailscale.
 
 ## Envío de recorridos (3.9.2)
 
@@ -166,3 +166,13 @@ El identificador remoto y la huella de la geometría se guardan en SQLite; no se
 ## Acceso HTTPS (3.9.3)
 
 Con Tailscale conectado, abre la URL HTTPS indicada por `./setup-https.sh`. Inicia sesión normalmente. El botón de ubicación del mapa requiere permiso del navegador; no registra tu posición. El acceso HTTP remoto deja de estar disponible al activar HTTPS.
+
+## Exploración y seguimiento
+
+En la ficha del Planificador, abre **Exploración y seguimiento** y pulsa **Analizar recorrido**. Se analizan las actividades disponibles del historial completo, sin aplicar los filtros del listado. El verde identifica los intervalos conocidos y el azul los que no tienen coincidencias identificadas. Los porcentajes se calculan sobre la distancia del recorrido, no sobre la cantidad de puntos GPS. Puedes mostrar u ocultar el resultado y superponer el mapa de calor sin modificar la cartografía ni las estadísticas.
+
+La comparación usa muestras ponderadas del GPX, una tolerancia de 40 m y una comprobación aproximada de dirección, admitiendo el sentido inverso. Los caminos paralelos cercanos pueden confundirse; la falta de coincidencia no demuestra que nunca hayas pasado por allí. Las rutas muy largas se muestrean con menor resolución. Los segmentos discontinuos no se unen para el cálculo. Si no se pueden leer algunas actividades, se informa y se utiliza «No identificado» en lugar de «Aparentemente nuevo». Los cálculos se realizan por lotes y reutilizan la caché geográfica. Cancelar detiene la solicitud de nuevos lotes, no necesariamente el lote que ya se esté procesando.
+
+En **Actividades vinculadas**, selecciona una actividad y pulsa Vincular actividad. Puedes asociar varias a una ruta; las coincidencias de al menos el 80 % en ambos sentidos se sugieren tras un análisis, sin vincularlas automáticamente. Comparar muestra las distancias GPS y la cobertura recíproca respecto al recorrido vigente; la línea discontinua violeta es el recorrido realizado, representado con muestras geográficas. No compara tiempos deportivos ni altera el GPX. Desvincular solo retira la asociación. La papelera conserva los vínculos; la eliminación definitiva de la ruta o de la actividad los elimina. Una fuente fusionada deja de estar disponible individualmente hasta separarla.
+
+En Mapa → Capas adicionales, **Itinerarios ciclistas** y **Rutas MTB** tienen controles de opacidad independientes. Los valores se recuerdan en el navegador. El botón de ubicación intenta una segunda lectura si la primera es poco precisa y no centra con un error estimado superior a 1 km.

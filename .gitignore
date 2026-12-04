@@ -29,4 +29,10 @@ __pycache__/
 /static/vendor/maplibre/
 /static/vendor/leaflet/*
 !/static/vendor/leaflet/README.txt
+
+# Credenciales locales
 IMMICH_KEY
+IMMICH_API_KEY
+ONELAP_KEY
+MOBVOI_KEY
+!/demo_assets/etxalar.gpx
