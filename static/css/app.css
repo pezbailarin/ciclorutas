@@ -80,7 +80,7 @@
     @media (max-width: 980px){
       main{grid-template-columns:1fr;grid-template-rows:38% auto auto}
       .left,.right{border:0;border-top:1px solid var(--line)}
-      #map{grid-row:1}
+      #mapWorkspace{grid-row:1}
     }
   
     .left{padding:12px}.left-head{margin-bottom:5px}.left-head h2{font-size:var(--font-medium)}
@@ -132,8 +132,8 @@
       header strong{font-size:var(--font-heading)} header span{font-size:11px;line-height:1.25}
       header img{width:26px;height:26px;flex-shrink:0}
       main{position:relative;display:block;flex:1;min-height:0;height:auto;overflow:hidden}
-      main>aside,main>#map{display:none;width:100%;height:100%;min-height:0;border:0}
-      main[data-view="routes"]>.left,main[data-view="details"]>.right,main[data-view="map"]>#map{display:block}
+      main>aside,main>#mapWorkspace{display:none;width:100%;height:100%;min-height:0;border:0}
+      main[data-view="routes"]>.left,main[data-view="details"]>.right,main[data-view="map"]>#mapWorkspace{display:block}
       main>aside{overflow-y:auto;overscroll-behavior:contain;padding:12px}
       .mobile-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:0 0 auto;background:#fff;border-top:1px solid var(--line);padding:4px 6px max(4px,env(safe-area-inset-bottom));gap:4px}
       .mobile-nav button{min-width:0;border:0;border-radius:8px;background:transparent;color:var(--muted);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--font-small);line-height:1.2;min-height:48px}
@@ -150,7 +150,7 @@
       .desktop-layout button{font-size:var(--font-small);padding:5px 9px;background:#ffffff16;color:white;border-color:#ffffff55}
       .desktop-layout button[aria-pressed="false"]{opacity:.55}
       main{grid-template-columns:var(--left-width,minmax(250px,320px)) minmax(0,1fr) var(--right-width,minmax(280px,360px));grid-template-rows:minmax(0,1fr) auto}
-      main>.left{grid-column:1;grid-row:1 / 3} main>.right{grid-column:3;grid-row:1 / 3} main>#map{grid-column:2;grid-row:1;min-height:0}
+      main>.left{grid-column:1;grid-row:1 / 3} main>.right{grid-column:3;grid-row:1 / 3} main>#mapWorkspace{grid-column:2;grid-row:1;min-height:0}
       main.hide-left{--left-width:0px} main.hide-right{--right-width:0px}
       main.hide-left>.left,main.hide-right>.right,main.hide-elevation>.elevation-panel{display:none}
       .elevation-panel{display:flex;flex-direction:column;grid-column:2;grid-row:2;min-width:0;background:#fff;border-top:1px solid var(--line);padding:7px 12px;height:clamp(125px,21vh,195px)}
@@ -889,7 +889,7 @@ button:disabled,select:disabled,input:disabled{cursor:default}
 .heat-key .heat-opacity input[type=range]{flex:1;min-width:0;width:0;padding:0;border:0;background:transparent}
 .heat-key .heat-scope{justify-content:flex-start;gap:6px;line-height:1.3}
 .heat-key .heat-scope input[type=checkbox]{width:14px;height:14px;min-width:14px;flex:none;padding:0;margin:0;accent-color:var(--green)}
-@media(min-width:981px){main.heat-active>.elevation-panel{display:none}main.heat-active>#map{grid-row:1 / 3}main.heat-active{grid-template-rows:minmax(0,1fr) 0}}
+@media(min-width:981px){main.heat-active>.elevation-panel{display:none}main.heat-active>#mapWorkspace{grid-row:1 / 3}main.heat-active{grid-template-rows:minmax(0,1fr) 0}}
 .desktop-layout button:disabled,.mobile-nav button:disabled{opacity:.45;cursor:default}
 
 /* 3.7.6 — import state and integration diagnostics */
@@ -991,3 +991,18 @@ dialog :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 #brandOptions > button,#brandOptions #settingsToggle,#brandOptions #bikesToggle,#brandOptions form button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;min-height:44px;box-sizing:border-box;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius-control,10px);background:var(--surface);color:var(--text);font:inherit;line-height:1.2;white-space:nowrap}
 #brandOptions > button:hover{background:var(--green-soft)}
 #brandOptions #logoutForm button{color:var(--danger,#b83b3b);border-color:currentColor}
+
+/* Independent terrain viewport; the existing Leaflet map retains its dimensions. */
+#map{position:relative;z-index:0}
+#mapWorkspace{position:relative;min-width:0;min-height:0;isolation:isolate}
+#terrainMap{position:absolute;inset:0;background:#dce4de;z-index:2}
+#terrainMap[hidden],#terrainControls[hidden],#terrainNotice[hidden]{display:none!important}
+.terrain-toolbar{position:absolute;z-index:3;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:flex-start;gap:4px;max-width:70%;flex-wrap:wrap;pointer-events:none}
+.terrain-toolbar>*{pointer-events:auto}.terrain-toolbar button,.terrain-toolbar select{width:auto;font-size:12px;padding:5px 8px;border-radius:5px;box-shadow:0 1px 5px #0003;background:var(--panel);color:var(--text)}
+#terrainControls{display:flex;gap:4px;align-items:center;flex-wrap:wrap}#terrainProvider,#terrainNotice{font-size:11px;padding:4px 6px;background:var(--panel);border-radius:4px;color:var(--text)}
+#terrainMap .maplibregl-popup-content{color:#20352e}#terrainMap .maplibregl-popup-content img{max-width:180px;max-height:140px;object-fit:contain}
+@media(max-width:980px){.terrain-toolbar{top:8px;max-width:68%;width:max-content}.terrain-toolbar button,.terrain-toolbar select{min-height:32px}}
+
+#terrainLegend{position:absolute;z-index:3;left:10px;bottom:26px;max-width:calc(100% - 20px);pointer-events:none}
+#terrainLegend[hidden]{display:none!important}
+@media(max-width:980px){#terrainLegend{bottom:83px}}

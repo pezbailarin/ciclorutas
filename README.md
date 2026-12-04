@@ -26,7 +26,7 @@ Una vez vinculada la cuenta, no necesitas exportar e importar manualmente cada a
 ### Actividades y análisis deportivo
 
 - Historial de salidas, búsqueda, filtros y calendario.
-- Cartografía interactiva, perfiles de altura y mapa de calor.
+- Cartografía interactiva 2D y relieve real 3D, perfiles de altura y mapa de calor.
 - Análisis de distancia, desnivel, velocidad, frecuencia cardíaca, cadencia y potencia, según los datos disponibles.
 - Estadísticas históricas, récords personales, zonas deportivas y objetivos.
 - Comparación de actividades y gestión de registros duplicados.
@@ -37,6 +37,7 @@ Una vez vinculada la cuenta, no necesitas exportar e importar manualmente cada a
 ### Planificador de recorridos
 
 - Catálogo independiente de rutas con favoritos, etiquetas y modalidades.
+- Visualización 3D del terreno antes de salir.
 - Importación y exportación GPX, conservando el archivo original.
 - Creación y edición de recorridos mediante BRouter, con perfiles gravel, carretera, MTB y cicloturismo, además de trazado manual.
 - Modificación de tramos sin recalcular el resto de la ruta.

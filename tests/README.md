@@ -10,37 +10,39 @@ El código de producción conserva sus directorios y comportamiento por defecto.
 
 Una ejecución con errores devuelve un código distinto de cero. No publicar una versión hasta revisar los errores. No ejecutar restauraciones reales como parte de una prueba.
 
-Las pruebas de Python incluyen registro de eventos sin datos de rutas, reutilización e invalidación de la lectura FIT y arranque explícito e idempotente de las tareas auxiliares (46 pruebas de Python en total, incluidas las nuevas pruebas de robustez). Si tienes Node.js instalado, `node tests/test_frontend.cjs` comprueba las utilidades de formato, perfil y API pública de los módulos sin navegador. Esta prueba no forma parte del contenedor Python y no simula Leaflet ni el DOM.
+Las pruebas de Python incluyen registro de eventos sin datos de rutas, reutilización e invalidación de la lectura FIT y arranque explícito e idempotente de las tareas auxiliares. Si tienes Node.js instalado, `node tests/test_frontend.cjs` comprueba las utilidades de formato, perfil y API pública de los módulos sin navegador. Esta prueba no forma parte del contenedor Python y no simula Leaflet ni el DOM.
 
-En 3.6.0 `test_comparisons.py` añade casos sintéticos de coincidencia geográfica, recorrido inverso, ausencia de datos y temporizador. `test_app.py` incluye las nuevas API y el aislamiento de la demo. Las pruebas JS incorporan el cursor de comparación.
+`test_comparisons.py` añade casos sintéticos de coincidencia geográfica, recorrido inverso, ausencia de datos y temporizador. `test_app.py` incluye las nuevas API y el aislamiento de la demo. Las pruebas JS incorporan el cursor de comparación.
 
-En 3.6.2 `test_records.py` añade 13 pruebas de intervalos, interpolación, pausas, huecos, datos ausentes y velocidad corroborada; `test_app.py` añade caché y visibilidad de la API. Si Node está instalado, ejecuta `node --test tests/test_frontend.cjs tests/test_history.cjs`. Verifica manualmente las cuatro pestañas y una tarjeta con todos los indicadores, en escritorio y móvil.
+`test_records.py` añade 13 pruebas de intervalos, interpolación, pausas, huecos, datos ausentes y velocidad corroborada; `test_app.py` añade caché y visibilidad de la API. Si Node está instalado, ejecuta `node --test tests/test_frontend.cjs tests/test_history.cjs`. Verifica manualmente las cuatro pestañas y una tarjeta con todos los indicadores, en escritorio y móvil.
 
-En 3.6.3 se añaden pruebas `test_onelap.py`, un caso de respaldo de originales y exclusión de secretos, y casos de autorización de la integración. La conexión con el proveedor es simulada; comprobar una cuenta real y el resultado de la migración en el servidor.
+Las pruebas incluyen `test_onelap.py`, un caso de respaldo de originales y exclusión de secretos, y casos de autorización de la integración. La conexión con el proveedor es simulada; comprobar una cuenta real y el resultado de la migración en el servidor.
 
-En 3.7.4, `test_settings.py` comprueba objetivos opcionales, validación, CSRF, persistencia y aislamiento demo. `node --test tests/*.cjs` incluye `test_goals.cjs`: periodos naturales, unidades, progreso, previsión, IDs repetidos, datos ausentes y años bisiestos. En navegador, configurar objetivos, cambiar filtros, recargar, eliminar un objetivo y probar escritorio, móvil y ambos temas.
+`test_settings.py` comprueba objetivos opcionales, validación, CSRF, persistencia y aislamiento demo. `node --test tests/*.cjs` incluye `test_goals.cjs`: periodos naturales, unidades, progreso, previsión, IDs repetidos, datos ausentes y años bisiestos. En navegador, configurar objetivos, cambiar filtros, recargar, eliminar un objetivo y probar escritorio, móvil y ambos temas.
 
-En 3.7.5, `test_heatmap.cjs` comprueba resolución, agrupación por actividad, coordenadas negativas, límite de celdas y opacidad; `test_app.py` verifica compatibilidad de las celdas de 100 m y la nueva resolución de 25 m.
+`test_heatmap.cjs` comprueba resolución, agrupación por actividad, coordenadas negativas, límite de celdas y opacidad; `test_app.py` verifica compatibilidad de las celdas de 100 m y la nueva resolución de 25 m.
 
-En 3.7.5.1, `test_heatmap.cjs` añade pruebas de trazados continuos, frecuencia por actividad, proximidad, discontinuidades y presupuesto de subdivisión.
+`test_heatmap.cjs` añade pruebas de trazados continuos, frecuencia por actividad, proximidad, discontinuidades y presupuesto de subdivisión.
 
 
-3.7.6: `node --test tests/*.cjs` incluye la auditoría cruzada de resumen, bicicletas, calendario y objetivos, además de `test_import_ui.cjs` (controlador real con DOM y API simulados). `test_app.py` incluye regresiones de identificador inválido de Immich y paginación inesperada. Ejecutar `./test.sh` para integración con Flask/FIT y Docker.
+`node --test tests/*.cjs` incluye la auditoría cruzada de resumen, bicicletas, calendario y objetivos, además de `test_import_ui.cjs` (controlador real con DOM y API simulados). `test_app.py` incluye regresiones de identificador inválido de Immich y paginación inesperada. Ejecutar `./test.sh` para integración con Flask/FIT y Docker.
 
 - `test_system.py`: diagnóstico sin secretos, análisis no destructivo, ahorro, protección ante fallo de copia, imágenes inválidas, ediciones concurrentes y restauración selectiva. `test_app.py` verifica también el aislamiento de Sistema en demo y la reutilización del resumen.
 
-En 3.8.1 se añade `verify_activity_header_browser.py`, prueba opcional sin red del renderizador real de Detalles, con API simulada. Ejecutar `python tests/verify_activity_header_browser.py` en un equipo con Playwright y Chromium (ruta configurable con `CHROMIUM`). No forma parte de `test.sh`, no añade dependencias al contenedor. Comprueba edición/cancelación del nombre, errores y reintentos, asignación de bicicleta, acciones accesibles, anotaciones plegadas y dimensiones en ambos temas y modo táctil. Verificar además con la aplicación completa en el navegador.
+`verify_activity_header_browser.py`: prueba opcional sin red del renderizador real de Detalles, con API simulada. Ejecutar `python tests/verify_activity_header_browser.py` en un equipo con Playwright y Chromium (ruta configurable con `CHROMIUM`). No forma parte de `test.sh`, no añade dependencias al contenedor. Comprueba edición/cancelación del nombre, errores y reintentos, asignación de bicicleta, acciones accesibles, anotaciones plegadas y dimensiones en ambos temas y modo táctil. Verificar además con la aplicación completa en el navegador.
 
-En 3.8.1.2, `test_frontend.cjs` comprueba la animación vectorial con eventos simulados de Leaflet, la agrupación por fotograma, el redimensionamiento solo por cambio de tamaño y la retirada segura de capas. La fluidez y alineación de cartografía real requieren validación en navegador.
+`test_frontend.cjs` comprueba la animación vectorial con eventos simulados de Leaflet, la agrupación por fotograma, el redimensionamiento solo por cambio de tamaño y la retirada segura de capas. La fluidez y alineación de cartografía real requieren validación en navegador.
 
-En 3.8.1.3, `test_frontend.cjs` comprueba con dobles de Leaflet que el contorno y los segmentos coloreados se insertan en el mismo Canvas y en el orden correcto. La animación real requiere validación visual.
+`test_frontend.cjs` comprueba con dobles de Leaflet que el contorno y los segmentos coloreados se insertan en el mismo Canvas y en el orden correcto. La animación real requiere validación visual.
 
-En 3.8.3 `test_mobvoi_service.py` comprueba umbral, solapamiento, identificadores, datos incompletos, exclusión de descargas durante diagnóstico, validación e importación TCX sintéticos, caché y prioridad de OnelapFit. `test_app.py` incluye los nuevos endpoints y persistencia de validación. La prueba real de descarga y la interfaz requieren validación en la Raspberry.
+`test_mobvoi_service.py` comprueba umbral, solapamiento, identificadores, datos incompletos, exclusión de descargas durante diagnóstico, validación e importación TCX sintéticos, caché y prioridad de OnelapFit. `test_app.py` incluye los nuevos endpoints y persistencia de validación. La prueba real de descarga y la interfaz requieren validación en la Raspberry.
 
 Prueba de interfaz opcional: `python tests/verify_settings_browser.py` (Playwright, Chromium y Jinja2; API simulada, sin conexión externa).
 
-3.9.0: `test_planned_routes.py` prueba GPX, almacenamiento y restauración; `test_planned_routes.cjs` prueba filtros y ordenación; `test_app.py` incluye un caso de API y aislamiento deportivo. La validación visual y Docker queda pendiente en el dispositivo.
+`test_planned_routes.py` prueba GPX, almacenamiento y restauración; `test_planned_routes.cjs` prueba filtros y ordenación; `test_app.py` incluye un caso de API y aislamiento deportivo. La validación visual y Docker queda pendiente en el dispositivo.
 
-3.9.3: `test_https_setup.py` comprueba conflictos de puertos, identificación del Serve privado y preservación de variables de entorno. `test_settings.py` comprueba el nombre y los atributos de la cookie. Docker y Tailscale reales requieren validación en el host.
+`test_https_setup.py` comprueba conflictos de puertos, identificación del Serve privado y preservación de variables de entorno. `test_settings.py` comprueba el nombre y los atributos de la cookie. Docker y Tailscale reales requieren validación en el host.
 
 Exploración: `test_planner_exploration.py` verifica cobertura ponderada, sentido inverso, trayectos paralelos, cruces, saltos, vértices y límites. `test_planner_exploration.cjs` verifica combinación de intervalos y geometría. `test_app.py` incluye integración de API, vínculos y aislamiento deportivo. La prueba de backup del catálogo comprueba también los vínculos.
+
+`test_terrain_3d.cjs` comprueba la geometría, los proveedores, el estilo y la destrucción/cancelación del visualizador con dobles de MapLibre. La comprobación de WebGL, terreno y gestos reales debe realizarse en navegador.

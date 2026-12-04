@@ -7,7 +7,7 @@ Ciclorutas se aloja localmente, pero no es una aplicación totalmente desconecta
 - **Bibliotecas:** Leaflet y MapLibre se sirven localmente. Los paquetes MapLibre se descargan durante el build desde el registro npm y se contrastan con hashes SHA-512 fijados (coincidentes con los lockfiles publicados por OpenStreetMap). No se ejecutan scripts de instalación npm. Si el hash no coincide, el build falla; no se vuelve al CDN. Referencias: https://git.openstreetmap.org/rails.git/blob/cc0297185f0ca64ce0b5ba06f2797b4d65bbc89b:/yarn.lock y https://git.openstreetmap.org/rails.git/blob/d57114c8653a6d457b9e872a2fb0646dff3a7edf:/yarn.lock.
 - **Immich personal:** la integración usa el servidor configurado para importar fotografías. No publica fotos en Open-Meteo ni en los proveedores de mapas. La configuración web se cifra con Fernet y su clave local no se incluye en el backup comprimido; la clave API no se devuelve al navegador.
 - **OnelapFit:** integración opcional, API no oficial. El servidor de Ciclorutas se autentica con tu cuenta en el servicio internacional y descarga los FIT mediante URLs firmadas. Las credenciales se cifran localmente con una clave separada de permisos 0600; no se incluyen en respaldos portables ni se envían a la demo. La protección depende también de los permisos del servidor: usa HTTPS y no compartas `data/` ni sus secretos.
-- **Acceso:** Ciclorutas exige autenticación propia desde 3.4.0. Mantenerlo en red de confianza o Tailscale; no publicar directamente en Internet. La clave de CARTO destinada al navegador es visible para sus usuarios.
+- **Acceso:** Ciclorutas exige autenticación propia. Mantenerlo en red de confianza o Tailscale; no publicar directamente en Internet. La clave de CARTO destinada al navegador es visible para sus usuarios.
 
 Estas medidas no constituyen una auditoría completa de seguridad.
 
@@ -20,7 +20,7 @@ Las salidas habituales se guardan en la base de datos local (incluidas las copia
 ### Envío de recorridos a OnelapFit
 Solo se envían tras confirmación el nombre, descripción y geometría del recorrido elegido a la cuenta vinculada. Se guarda localmente una huella de cuenta/región, huella de geometría, estado e identificador remoto para impedir reenvíos accidentales. Estos registros forman parte de la copia SQLite; las credenciales continúan excluidas.
 
-## HTTPS privado (3.9.3)
+## HTTPS privado
 
 Tailscale Serve termina TLS y limita el acceso a la tailnet según sus políticas. El backend escucha en localhost al activar el script. Se mantiene la autenticación propia. Los certificados públicos pueden revelar el nombre DNS del nodo en registros de transparencia de certificados; no se activa Funnel.
 
@@ -29,3 +29,7 @@ Las cookies de un mismo nombre DNS pueden llegar a servicios de otros puertos. S
 ## Exploración de recorridos
 
 La comparación geográfica del Planificador utiliza únicamente datos de actividades y GPX almacenados en el servidor propio. No envía recorridos a terceros para calcular coincidencias. Los vínculos con actividades se almacenan en SQLite y forman parte de las copias de seguridad. Las capas cartográficas siguen utilizando los proveedores elegidos por el usuario.
+
+## Relieve 3D
+
+El navegador solicita teselas de elevación directamente por HTTPS a [IGN/CNIG](https://www.ign.es/web/ign/portal/estilos-de-los-servicios-de-teselas-vectoriales) (CC BY 4.0, atribución IGN/CNIG) o [Mapterhorn](https://mapterhorn.com/data-access/) ([atribuciones y licencias de sus fuentes](https://mapterhorn.com/attribution)). Los proveedores y los servidores de cartografía base (OpenTopoMap, OpenStreetMap o Esri) pueden conocer la IP y el área visualizada. No reciben los archivos de actividad, POI, nombres, métricas ni fotos. No se descargan elevaciones en 2D. No se presume disponibilidad permanente ni uso ilimitado; no se añade precarga, descarga masiva ni almacenamiento persistente. Los servicios pueden cambiar sus condiciones.

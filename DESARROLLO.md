@@ -28,7 +28,7 @@ Instala Git y GitHub CLI (`gh`) en el equipo y autentícate con `gh auth login`.
 
 ```sh
 git init -b main
-git add -- .gitignore .dockerignore .env.example activity_storage.py migrar_actividades.py onelap_client.py onelap_service.py LICENSE-onelap.txt MIGRACION-3.6.3.md requirements.txt app.py fit_data.py gunicorn_conf.py fetch_leaflet.py fetch_maplibre.py backup_tools.py backup.sh restore.sh test.sh descargar_historial.sh README.md MANUAL.md CONFIGURACION.md RESPALDOS.md PRIVACIDAD.md DESARROLLO.md CHANGELOG.md Dockerfile compose.yaml static templates tests flujo-sincronizacion.svg flujo-sincronizacion.png
+git add -- .gitignore .dockerignore .env.example activity_storage.py migrar_actividades.py onelap_client.py onelap_service.py LICENSE-onelap.txt requirements.txt app.py fit_data.py gunicorn_conf.py fetch_leaflet.py fetch_maplibre.py backup_tools.py backup.sh restore.sh test.sh descargar_historial.sh README.md MANUAL.md CONFIGURACION.md RESPALDOS.md PRIVACIDAD.md DESARROLLO.md CHANGELOG.md Dockerfile compose.yaml static templates tests flujo-sincronizacion.svg flujo-sincronizacion.png
 git diff --cached --stat
 git diff --cached
 ```
@@ -44,26 +44,26 @@ Si Git solicita nombre y correo, configura tu identidad con `git config user.nam
 
 La lectura de GPX y TCX se adapta al modelo de registros compartido mediante `activity_xml.py`. Los originales importados se guardan bajo `data/imports/` y se incluyen en el respaldo verificado.
 
-### Integración Mobvoi (3.8.3)
+### Integración Mobvoi
 
 Referencia del protocolo: https://github.com/pezbailarin/Ticwatch_analyzer (`retrieve.py`, listado y endpoint de descarga separados). Se ha implementado un cliente propio; no depende del otro proyecto. El usuario confirmó `motion_code=3`, distancia en metros y tiempo en movimiento en milisegundos. La autorización de descarga usa exclusivamente ese código, la distancia entera de al menos 15000 m, el identificador remoto, y el intervalo `start_at`/`end_at`. No usa tiempo en movimiento para detectar solapamientos. Se filtra por fecha local. Los identificadores se registran como SHA-256 de cuenta e ID remoto en `mobvoi_imported`, conservado en los backups. `mobvoi_intervals` es una caché regenerable de intervalos de los originales, excluida del snapshot para evitar redecodificaciones sucesivas. En la primera comprobación puede ser necesario leer originales sin intervalos fiables. Una actividad local sin intervalo comprobable bloquea descargas por prudencia.
 
-`mobvoi_service.py` serializa los trabajos y conserva la prioridad de OnelapFit: si está vinculado, debe terminar correctamente su sincronización previa. Para fechas anteriores a su ventana reciente se realiza una revisión completa. Se comprueba cada candidato de nuevo bajo el bloqueo compartido con importación manual y backup, mantenido durante la descarga y publicación de ese TCX. El lector XML existente valida formato y recorrido; se vuelven a comprobar distancia, intervalo y contenido antes de guardar. No se envían tokens a otros orígenes ni se incluyen en logs. Se conservan las credenciales cifradas de 3.8.2.8. La sincronización diaria (7 días) es opt-in; las consultas parciales y errores se distinguen de la validación de la conexión. La API externa no está documentada oficialmente y necesita una prueba de descarga real con una actividad elegible.
+`mobvoi_service.py` serializa los trabajos y conserva la prioridad de OnelapFit: si está vinculado, debe terminar correctamente su sincronización previa. Para fechas anteriores a su ventana reciente se realiza una revisión completa. Se comprueba cada candidato de nuevo bajo el bloqueo compartido con importación manual y backup, mantenido durante la descarga y publicación de ese TCX. El lector XML existente valida formato y recorrido; se vuelven a comprobar distancia, intervalo y contenido antes de guardar. No se envían tokens a otros orígenes ni se incluyen en logs. Se conservan las credenciales cifradas existentes. La sincronización diaria (7 días) es opt-in; las consultas parciales y errores se distinguen de la validación de la conexión. La API externa no está documentada oficialmente y necesita una prueba de descarga real con una actividad elegible.
 
-## Planificador (3.9.0)
+## Planificador
 
 `planned_routes.py` registra un blueprint independiente y tres tablas SQLite (fichas, originales BLOB con SHA-256, revisiones con geometría completa y simplificada). Las etiquetas se almacenan en JSON en la ficha. `planned_gpx.py` valida XML, conserva segmentos y calcula métricas. `planned-routes.js` y su CSS gestionan el catálogo; el mapa compartido incorpora una capa Canvas independiente. El original y la revisión inicial se guardan en una transacción. No se toca el inventario deportivo. Los endpoints de importación aceptan un archivo por petición; la interfaz procesa lotes secuencialmente. El editor, BRouter y envío remoto quedan pendientes.
 
-## Variantes de recorridos (3.9.1.3)
+## Variantes de recorridos
 
 En el editor de una ruta existente, **Guardar** actualiza esa ruta y **Guardar como nueva ruta** crea una variante con nombre propio sin cambiar la anterior. En Detalles, **Duplicar ruta** copia el recorrido vigente sin entrar al editor. Se copian la descripción, modalidad, etiquetas y favorito; la nueva ruta tiene identificador e historial propios y conserva el GPX original byte a byte. Eliminar una copia no afecta a las demás. La importación normal sigue detectando GPX idénticos.
 
-## Editor de recorridos (3.9.1.2)
+## Editor de recorridos
 Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualmente, invertir, recortar, cerrar un circuito y cambiar su inicio, con deshacer/rehacer. Los cambios se guardan como revisiones independientes. Se puede editar el nombre desde la cabecera. Exportar GPX devuelve el original sin cambios mientras la geometría no se haya editado (incluido su nombre interno); tras editarla genera un GPX del recorrido vigente. Descargar GPX original conserva siempre los bytes originales. Los puntos manuales no tienen elevación conocida. Selecciona Gravel, Carretera, MTB o Cicloturismo para calcular cada nuevo tramo con BRouter remoto, o Manual para líneas rectas. El recorrido previo se conserva. BRouter puede ajustar los extremos a vías cercanas (hasta 100 m); revisa las conexiones en el mapa. Si falla el servicio, el borrador no cambia. Cancela o pulsa × para salir; los cambios pendientes requieren confirmación.
 
 `brouter_client.py` usa HTTPS con origen fijo, sin redirecciones, una solicitud simultánea y límite de 8 MiB. El endpoint POST `/api/planned-routes/routing` reutiliza autenticación y CSRF. Las pruebas simulan la respuesta GPX; la disponibilidad de perfiles en el servidor público requiere validación real.
 
-### Edición avanzada (3.9.1.2)
+### Edición avanzada
 
 - Modificar tramo intermedio: pulsa dos vértices del mismo segmento, añade hasta diez puntos de paso opcionales en orden de marcha y pulsa Calcular tramo. El exterior del intervalo queda intacto.
 - Conservar entre dos puntos: recorta ambos extremos, manteniendo los saltos de segmento.
@@ -72,19 +72,19 @@ Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualm
 - Las operaciones geométricas avanzadas se deshacen en un único paso. Si falla un cálculo, no se aplica ningún cambio. BRouter recibe los extremos de cada tramo; puede ajustar los puntos a vías cercanas. Manual no usa la red.
 
 
-## Salida y ubicación actual (3.9.1.4)
+## Salida y ubicación actual
 
 En el editor, selecciona **Establecer salida** y pulsa sobre el mapa. En una ruta nueva fija el primer punto y pasa a Añadir al final. En un circuito exactamente cerrado selecciona un punto del trazado para cambiar su inicio sin alterar su geometría ni sentido. En rutas abiertas añade una conexión al inicio según el perfil elegido. Los marcadores identifican Salida y Fin (o Salida / Fin).
 
-El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. HTTPS se implantará en la PWA.
+El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. El acceso privado por HTTPS se configura mediante Tailscale Serve.
 
-## Envío de recorridos (3.9.2)
+## Envío de recorridos
 
 En la ficha del Planificador, pulsa Enviar a OnelapFit y confirma. Se genera un GPX de navegación con el nombre y geometría vigentes, se valida localmente y mediante la previsualización remota y se envía a la cuenta vinculada. Comprueba el recorrido en la aplicación OnelapFit y transfiérelo al ciclocomputador desde ella. No se toca el GPX original ni las actividades.
 
 El identificador remoto y la huella de la geometría se guardan en SQLite; no se repite un envío idéntico registrado por Ciclorutas. Si cambia el trazado se permite crear otra ruta remota, no sobrescribir la anterior. Si el resultado del guardado es incierto, se bloquea el reenvío del mismo trazado para evitar duplicados; verifica la aplicación OnelapFit. No se consultan rutas subidas por otros medios ni se borra ninguna ruta remota. La exportación manual sigue disponible. No disponible en demo. API no oficial, sujeta a cambios. Referencia MIT: https://github.com/czdanika/onelapfit-sync (protocolo GPX preview/save); referencia complementaria MIT: https://github.com/jeromecornet/magpx (flujo antiguo basado en Mapbox, no incorporado).
 
-## HTTPS (3.9.3)
+## HTTPS
 
 `https_setup.py` es una herramienta del host, no una dependencia del contenedor. Compose permite configurar `CICLORUTAS_BIND`. Gunicorn no confía en cabeceras de proxy para esquema ni IP; se mantienen enlaces relativos y cookies Secure. No se introduce ProxyFix. Las pruebas del script simulan conflictos y restauración de variables.
 
@@ -93,3 +93,7 @@ El identificador remoto y la huella de la geometría se guardan en SQLite; no se
 El repositorio excluye `IMMICH_KEY`, archivos `.env` reales, claves y datos locales. Como protección adicional, ejecuta `python3 git_guard.py` antes de confirmar cambios. Para activar el hook local incluido, comprueba primero `git config --get core.hooksPath` y si existe un hook propio en `.git/hooks/pre-commit`. Si no hay ninguno, ejecuta `git config --local core.hooksPath .githooks`. No se activa automáticamente para no reemplazar configuraciones existentes.
 
 El hook inspecciona el índice de Git, bloquea nombres de archivos privados y patrones de secretos conocidos sin mostrar sus valores; revisa blobs de texto de hasta 2 MiB. No es un escáner exhaustivo, no detecta todos los tokens y no sustituye la revisión de GitHub, la rotación de claves o la protección de ramas. Los datos expresamente autorizados de la demo tienen excepciones limitadas por nombre.
+
+## Cartografía con relieve
+
+`terrain-3d.js` inicializa un MapLibre independiente bajo demanda, reutilizando la distribución local verificada. El mapa Leaflet permanece en su contenedor; se suspende su capa vectorial mientras se usa el relieve y se recupera al salir. El visor recibe geometrías y POI en memoria y no modifica los datos originales. Las instancias 3D se destruyen al salir y los callbacks antiguos se invalidan por identificador de sesión. El DEM usa IGN/CNIG (Terrain RGB) o Mapterhorn (Terrarium), sin proxy ni caché persistente del servidor.
