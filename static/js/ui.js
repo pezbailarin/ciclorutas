@@ -15,6 +15,16 @@
     uiPaths.pencil = '<path d="m14 5 5 5M4 20l5-1L21 7l-4-4L5 15z"/>';
     uiPaths.compare = '<path d="M4 4v15m0-14h14l-4-4m4 4-4 4M20 20V5m0 14H6l4-4m-4 4 4 4"/>';
 
+    Object.assign(uiPaths,{
+      undo:'<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12"/>',
+      redo:'<path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12"/>',
+      reverse:'<path d="M4 8h16l-4-4m4 4-4 4M20 16H4l4-4m-4 4 4 4"/>',
+      roundtrip:'<path d="M4 8h13a4 4 0 0 1 0 8H4m4-4-4 4 4 4"/><path d="M4 5v6"/>',
+      circuit:'<path d="M20 10a8 8 0 1 0-3 8M20 4v6h-6"/>',
+      search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
+      close:'<path d="m6 6 12 12M18 6 6 18"/>'
+    });
+
     // Name editing and bicycle assignment are independent operations.
     function routeHeader({name, date, bikePicker, saveName, assignBike, maxNameLength=250}) {
       const header=el('div','','activity-header');

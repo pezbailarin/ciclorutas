@@ -1,5 +1,18 @@
 # Manual de uso
 
+## Instalar Ciclorutas como aplicación
+
+Abre la dirección HTTPS privada de Ciclorutas (Tailscale Services o Tailscale Serve) con Tailscale conectado. No uses la dirección HTTP de la red local para instalarla.
+
+- Android: Chrome, menú de Ciclorutas **Instalar aplicación** cuando aparezca, o menú del navegador **Instalar aplicación** / **Añadir a pantalla de inicio**.
+- iPhone y iPad: Safari, **Compartir → Añadir a pantalla de inicio**. Activa **Abrir como app web** si aparece.
+- Escritorio: Chrome o Edge, opción de instalación en la barra de direcciones o menú; Safari en macOS, **Archivo → Añadir al Dock**, si está disponible.
+
+La aplicación instalada sigue necesitando conexión a tu servidor. No descarga recorridos, fotografías ni mapas para uso offline. Si falla el acceso al iniciar, aparece una pantalla de reintento una vez activado el Service Worker. Si la conexión se pierde durante el uso, las operaciones que necesiten el servidor no podrán completarse.
+
+Al detectar una actualización se ofrece **Actualizar** o **Más tarde**. Guarda tus cambios y termina las operaciones abiertas antes de actualizar. Si tienes otras ventanas de Ciclorutas abiertas, ciérralas primero. También puedes cerrar todas las ventanas y abrir de nuevo la aplicación. No es necesario reinstalarla.
+
+
 ## Explorar las rutas
 
 Selecciona una actividad en el listado para ver su trazado, estadísticas y perfil. Un punto ámbar identifica las rutas pendientes de personalizar hasta que cambies su nombre, añadas una anotación o edites un punto de interés. Las fotos automáticas no cambian este estado. Puedes buscar por nombre, fecha, anotaciones o puntos de interés, y ordenar por los criterios disponibles. El orden Incorporación muestra cuándo se añadió una actividad al archivo, independientemente de cuándo se realizó. Para rutas ya existentes se estima a partir de la fecha del archivo cuando hay un resumen previo. Las anotaciones y los puntos de interés se despliegan desde sus cabeceras; para modificar las notas pulsa Editar. Las anotaciones aparecen plegadas inicialmente, incluso si están vacías. Los interruptores de la cabecera muestran u ocultan los paneles. El calendario filtra por día o mes; vuelve a pulsar su control activo para quitar el filtro. El botón Actualizar vuelve a leer las actividades disponibles.
@@ -144,10 +157,10 @@ Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualm
 
 ### Edición avanzada
 
-- Modificar tramo intermedio: pulsa dos vértices del mismo segmento, añade hasta diez puntos de paso opcionales en orden de marcha y pulsa Calcular tramo. El exterior del intervalo queda intacto.
+- Modificar tramo / puntos de paso: pulsa dos vértices del mismo segmento, añade hasta diez puntos de paso opcionales en orden de marcha y pulsa Calcular tramo. El exterior del intervalo queda intacto.
 - Conservar entre dos puntos: recorta ambos extremos, manteniendo los saltos de segmento.
-- Guardar punto de salida: escribe un nombre y pulsa el mapa. Se guarda inmediatamente en SQLite, independientemente de Guardar recorrido. En Salidas y unión de rutas puedes eliminarlo.
-- Ida y vuelta: selecciona una salida habitual y conecta ambos extremos del recorrido. Unir al final: selecciona otra ruta del catálogo y calcula la conexión entre ambas. La segunda ruta queda intacta.
+- Ubicaciones favoritas: pulsa Añadir ubicación, escribe un nombre y pulsa el mapa. Se guarda inmediatamente en SQLite, independientemente de Guardar recorrido. En Ubicaciones favoritas puedes eliminarla.
+- Ubicaciones favoritas: selecciona una ubicación y pulsa Conectar ambos extremos para conectar ambos extremos del recorrido. En Combinar recorridos, selecciona otra ruta del catálogo y pulsa Unir al final. La segunda ruta queda intacta.
 - Las operaciones geométricas avanzadas se deshacen en un único paso. Si falla un cálculo, no se aplica ningún cambio. BRouter recibe los extremos de cada tramo; puede ajustar los puntos a vías cercanas. Manual no usa la red.
 
 
@@ -179,4 +192,19 @@ En Mapa → Capas adicionales, **Itinerarios ciclistas** y **Rutas MTB** tienen 
 
 ## Relieve 3D
 
-Selecciona una actividad o ruta planificada y pulsa **3D** en el mapa. Elige la cartografía topográfica, satélite, clara u oscura. Arrastra para desplazarte, usa la rueda o pellizca para ampliar y arrastra con el botón derecho o desliza/gira dos dedos para inclinar y rotar. La brújula recupera la orientación y Encuadrar ajusta el recorrido. El relieve se muestra a escala real (1×). El perfil conserva las alturas originales. Puedes consultar los POI de la actividad. El editor, la exploración, la comparación y el mapa de calor se utilizan en 2D. Cambiar de recorrido o entrar al editor recupera el 2D, que siempre es el modo inicial. Si la cartografía no carga, vuelve a 2D.
+Selecciona una actividad o ruta planificada y pulsa el icono de montañas en el mapa para activar el relieve. El icono de mapa permite volver a 2D. Elige la cartografía topográfica, satélite, clara u oscura. Arrastra para desplazarte, usa la rueda o pellizca para ampliar y arrastra con el botón derecho o desliza/gira dos dedos para inclinar y rotar. La brújula recupera la orientación y Encuadrar ajusta el recorrido. El relieve se muestra a escala real (1×). El perfil conserva las alturas originales. Puedes consultar los POI de la actividad. El editor, la exploración, la comparación y el mapa de calor se utilizan en 2D. Cambiar de recorrido o entrar al editor recupera el 2D, que siempre es el modo inicial. Si la cartografía no carga, vuelve a 2D.
+
+### Buscar lugares al editar recorridos
+
+En el editor, escribe un pueblo, calle o punto de interés en el buscador situado sobre el mapa y pulsa la lupa o Intro. Se favorecen los resultados próximos al centro del mapa sin limitar el país. Al elegir uno se centra el mapa y aparece un marcador provisional. Puedes añadirlo al inicio o al final con el perfil seleccionado (BRouter o Manual), o como punto de paso tras marcar ambos extremos en «Modificar tramo / puntos de paso». También puedes guardarlo como ubicación favorita. La selección por sí sola no cambia la ruta; los cambios se pueden deshacer antes de guardar. Pulsa Limpiar búsqueda para retirar el marcador.
+
+Elige el perfil de navegación al principio: se recuerda la última selección en este navegador. La ayuda bajo la herramienta cambia a medida que marcas los puntos del recorrido.
+
+En ordenadores compatibles, el pellizco sobre el mapa controla el zoom cartográfico; fuera del mapa se conserva el zoom del navegador. La rueda respeta la configuración del sistema.
+
+
+### Cierre y elevaciones de recorridos
+
+En el editor, **Cerrar ruta** conecta el final con el origen mediante el perfil seleccionado; **Crear ida y vuelta** añade el mismo trazado en sentido inverso sin consultar BRouter. **Invertir sentido** solo cambia el orden. En Ubicaciones favoritas, **Conectar ambos extremos** enlaza el inicio y final con la ubicación elegida.
+
+Si faltan altitudes, la ficha indica cuántos puntos están afectados. **Completar elevaciones** conserva las coordenadas y las alturas existentes, recupera coincidencias, interpola huecos cortos de hasta 100 m y consulta teselas del IGN o Mapterhorn para el resto. Puede quedar una reparación parcial por cobertura, disponibilidad o límites de consulta; se puede repetir. Las alturas estimadas no son mediciones GPS. El GPX original y las revisiones anteriores se conservan.

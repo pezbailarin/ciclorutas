@@ -143,7 +143,7 @@ def install(app, data, version):
 
     @app.before_request
     def guard():
-        if request.endpoint in ('static','health','login','logout'): return
+        if request.endpoint in ('static','health','login','logout','pwa_manifest','pwa_worker'): return
         if app.testing and app.config.get('TEST_AUTH_BYPASS'): return
         if session.get('role') not in ('admin','demo'):
             if request.path.startswith(('/api/','/photos/')): return jsonify(error='Inicia sesión'),401

@@ -42,3 +42,14 @@ assert.equal(isClosed([[a,b],[c,a]]),false);
 assert.equal(isClosed([]),false);
 assert.equal(isClosed([[a]]),false);
 assert.deepEqual(change([[a,b,c,a]],'rotate',[0,2]),[[c,a,b,c]]);
+
+assert.deepEqual(change(input,'roundtrip'),[[a,b,c,b,a]]);
+assert.throws(()=>change([[a,b],[c,d]],'roundtrip'));
+assert.throws(()=>change([[a]],'roundtrip'));
+const missing=[...b.slice(0,2),null];
+assert.deepEqual(joinRouted([[a,missing]],'append',[b,c]),[[a,b,c]]);
+assert.deepEqual(joinRouted([[missing,c]],'prepend',[a,b]),[[a,b,c]]);
+assert.deepEqual(replaceInterval([[a,missing,c]],[0,1],[0,2],[b,c]),[[a,b,c]]);
+assert.equal(measure(change(input,'roundtrip')).distance,2*measure(input).distance);
+assert.equal(JSON.stringify(input),original);
+console.log('Ida y vuelta y recuperación de alturas en uniones: correctas');

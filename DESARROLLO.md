@@ -76,7 +76,7 @@ Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualm
 
 En el editor, selecciona **Establecer salida** y pulsa sobre el mapa. En una ruta nueva fija el primer punto y pasa a Añadir al final. En un circuito exactamente cerrado selecciona un punto del trazado para cambiar su inicio sin alterar su geometría ni sentido. En rutas abiertas añade una conexión al inicio según el perfil elegido. Los marcadores identifican Salida y Fin (o Salida / Fin).
 
-El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. El acceso privado por HTTPS se configura mediante Tailscale Serve.
+El botón de ubicación, bajo el zoom, solo centra el mapa, sin marcador ni círculo. No modifica la ruta. Para usar la posición como salida, centra el mapa y selecciona Establecer salida. En circuitos cerrados la posición debe estar cerca del trazado. El navegador requiere un contexto seguro (HTTPS o localhost) y permiso de ubicación. No se guarda ni se transmite la posición al servidor al centrar el mapa; al calcular un tramo con BRouter se envían los puntos necesarios. El acceso privado por HTTPS se configura mediante Tailscale Services o Tailscale Serve.
 
 ## Envío de recorridos
 
@@ -97,3 +97,11 @@ El hook inspecciona el índice de Git, bloquea nombres de archivos privados y pa
 ## Cartografía con relieve
 
 `terrain-3d.js` inicializa un MapLibre independiente bajo demanda, reutilizando la distribución local verificada. El mapa Leaflet permanece en su contenedor; se suspende su capa vectorial mientras se usa el relieve y se recupera al salir. El visor recibe geometrías y POI en memoria y no modifica los datos originales. Las instancias 3D se destruyen al salir y los callbacks antiguos se invalidan por identificador de sesión. El DEM usa IGN/CNIG (Terrain RGB) o Mapterhorn (Terrarium), sin proxy ni caché persistente del servidor.
+
+## PWA y actualizaciones
+
+`/manifest.webmanifest` y `/sw.js` son recursos públicos independientes de la sesión. Flask inyecta el identificador de publicación y una lista de código público permitido en el Service Worker. La caché de código usa URLs exactas con la versión vigente y verifica el encabezado `X-Ciclorutas-Release` antes de almacenar una respuesta. Solo se solicita ese código sin credenciales. La navegación a acceso y portada siempre consulta la red; el único HTML persistido es el error estático de conexión. Las API, POST, fotos, mapas y demás peticiones no se interceptan. No se usa IndexedDB.
+
+`static/js/pwa.js` gestiona instalación y actualizaciones. El nuevo worker espera a que se cierren las ventanas o a una actualización explícita desde una única ventana; no hay recarga automática de las demás. El código de la PWA es independiente de Leaflet y MapLibre. La comprobación de diálogos y editor reduce el riesgo de perder cambios; se solicita confirmación porque no todas las operaciones asíncronas se pueden detectar. Las pruebas simuladas no sustituyen las pruebas reales en Chrome y Safari.
+
+El buscador del editor utiliza `geocoder.py` y el endpoint autenticado `/api/planned-routes/search`. La selección reutiliza las operaciones de extensión del editor. El trazado uniforme comparte un renderizador SVG entre contorno y línea, y los gestos de escritorio se gestionan exclusivamente sobre los mapas.

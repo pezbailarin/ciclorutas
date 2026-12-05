@@ -100,6 +100,26 @@ class AppTests(unittest.TestCase):
         with self.m.db() as conn:
             for table in ('planned_routes','planned_route_originals','planned_route_revisions'):self.assertEqual(conn.execute('SELECT count(*) FROM '+table).fetchone()[0],0)
 
+    def test_planner_complete_elevation_api(self):
+        base='/api/planned-routes'
+        points=[[[40,0,10],[40.0001,0,None],[40.0002,0,20],[40.01,0,None]]]
+        res=self.client.post(base+'/create',json={'name':'Alturas','segments':points})
+        self.assertEqual(res.status_code,201)
+        url=base+'/'+res.get_json()['id']; original=self.client.get(url+'/original').data
+        before=self.client.get(url).get_json()
+        with patch('planned_elevation.sample_dem',return_value=35):
+            res=self.client.post(url+'/elevations',json={'revision':1})
+        self.assertEqual(res.status_code,200);self.assertEqual(res.get_json()['filled'],2)
+        after=self.client.get(url).get_json()
+        self.assertEqual(after['revision'],2);self.assertTrue(after['alt_complete'])
+        self.assertEqual(after['distance'],before['distance']);self.assertEqual(after['segments'][0][0][2],10)
+        self.assertEqual(after['segments'][0][-1][2],35)
+        self.assertEqual(self.client.get(url+'/original').data,original)
+        self.assertEqual(self.client.post(url+'/elevations',json={'revision':1}).status_code,409)
+        res=self.client.post(url+'/elevations',json={'revision':2})
+        self.assertEqual(res.get_json()['filled'],0)
+        self.assertEqual(self.client.get(url).get_json()['revision'],2)
+
     def test_planner_exploration_api_and_links(self):
         base='/api/planned-routes'
         points=[[[40.12345+i*.004,-.23456,20] for i in range(3)]]

@@ -91,3 +91,15 @@ Las consultas están limitadas a 100 páginas y unos 65 segundos de listado, con
 ### Relieve 3D
 
 No requiere configuración ni claves nuevas. IGN/CNIG proporciona el relieve de España en Terrain RGB (teselas de 512 px, zoom 5–15); Mapterhorn proporciona cobertura internacional en Terrarium. La elección es aproximada por área y se recurre a Mapterhorn si falla IGN. Consulta [Privacidad](PRIVACIDAD.md). El modo oscuro usa una variante oscurecida del mapa claro.
+
+## Aplicación instalable
+
+Utiliza el mismo origen HTTPS privado de Tailscale Services (443) o Tailscale Serve (por ejemplo, puerto 10000) en todos los dispositivos donde quieras instalar Ciclorutas. El manifest y el Service Worker se sirven desde la raíz de ese origen. No hace falta configurar puertos, variables ni contenedores adicionales. El acceso HTTP convencional continúa disponible según la configuración existente, pero la instalación requiere un contexto seguro (HTTPS o localhost para desarrollo). No se utiliza Funnel.
+
+### Alternativa privada: Tailscale Services
+
+Si ya dispones de un servicio privado, puedes utilizar un nombre DNS independiente y HTTPS en el puerto 443. Mantén el backend publicado exclusivamente en localhost y las cookies seguras. En el panel de administración de Tailscale, crea y autoriza el servicio, asigna el host y limita su acceso mediante las políticas de la tailnet. Por ejemplo, para un servicio previamente creado llamado `svc:ciclorutas`, el proxy local se anuncia con `sudo tailscale serve --service=svc:ciclorutas --https=443 http://127.0.0.1:8097` (ajusta el puerto interno a tu instalación). Aprueba el anuncio cuando corresponda y comprueba el origen HTTPS asignado. No ejecutes este comando si ya funciona el servicio. No es necesario retirar Serve ni modificar otros servicios Funnel. El asistente existente continúa dedicado a Serve.
+
+### Búsqueda geográfica
+
+El editor consulta el servidor público Photon (https://photon.komoot.io/) mediante el backend, con prioridad aproximada al centro del mapa. No requiere clave ni contenedor adicional. Las búsquedas se realizan al pulsar Buscar o Intro, con caché temporal en memoria y límite de frecuencia compartido. El servicio externo puede limitar peticiones o estar temporalmente indisponible; esto no impide editar manualmente ni usar BRouter. Datos © OpenStreetMap contributors (ODbL).

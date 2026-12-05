@@ -138,6 +138,20 @@
         layer.getLoadFailure = () => failure;
         return layer;
     }
+    // Safari desktop emits GestureEvents; Chromium often emits ctrl+wheel.
+    // Leave native touch pinch and ordinary wheel handling untouched.
+    function installPinch(container, apply) {
+        let scale=1, active=false, lastGesture=-Infinity;
+        const excluded=e=>e.target?.closest?.('.leaflet-control,.leaflet-popup,.maplibregl-control-container,.maplibregl-popup,input,select,textarea,button');
+        const consume=e=>{e.preventDefault();e.stopPropagation();};
+        const start=e=>{if(excluded(e))return;active=true;scale=1;lastGesture=performance.now();consume(e);};
+        const change=e=>{if(!active)return;consume(e);lastGesture=performance.now();if(e.scale>0&&Number.isFinite(e.scale)){apply(Math.log2(e.scale/scale),e);scale=e.scale;}};
+        const end=e=>{if(active){consume(e);active=false;lastGesture=performance.now();}};
+        const wheel=e=>{if(!e.ctrlKey||excluded(e))return;consume(e);if(active||performance.now()-lastGesture<120)return;const d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?container.clientHeight||800:1);if(Number.isFinite(d))apply(-d/180,e);};
+        const events={gesturestart:start,gesturechange:change,gestureend:end,wheel};
+        for(const [type,fn] of Object.entries(events))container.addEventListener(type,fn,{capture:true,passive:false});
+        return ()=>{for(const [type,fn] of Object.entries(events))container.removeEventListener(type,fn,true);};
+    }
     // Handle actual wheel events rather than assuming a desktop pointer. Some
     // Android desktop modes emit the older mousewheel event instead.
     function installMapWheel(map) {
@@ -160,6 +174,19 @@
             const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + Math.sign(delta) * step));
             if (zoom !== map.getZoom()) map.setZoomAround(map.mouseEventToContainerPoint(event), zoom);
         }
+        installPinch(container,(delta,e)=>{
+            if(!Number.isFinite(delta)||!Number.isFinite(map.getZoom()))return;
+            const z=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),map.getZoom()+delta));
+            if(z===map.getZoom())return;
+            const snap=map.options.zoomSnap;
+            // setZoomAround/setView limit the zoom synchronously. Disable snapping
+            // only for this gesture update, not for native touch or ordinary wheel.
+            try {
+                map.options.zoomSnap=0;
+                const anchor=Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)?map.mouseEventToContainerPoint(e):map.getSize().divideBy(2);
+                map.setZoomAround(anchor,z,{animate:false});
+            } finally {map.options.zoomSnap=snap;}
+        });
         map.scrollWheelZoom.disable();
         container.addEventListener('wheel', wheel, {capture:true, passive:false});
         container.addEventListener('mousewheel', wheel, {capture:true, passive:false});
@@ -185,5 +212,5 @@
     if(cartoKey)for(const [name,style] of [['CARTO Voyager','voyager'],['CARTO Positron','light_all'],['CARTO Dark Matter','dark_all']])baseMaps[name]=L.tileLayer('https://basemaps.cartocdn.com/rastertiles/'+style+'/{z}/{x}/{y}.png?key='+encodeURIComponent(cartoKey),{maxZoom:19,attribution:osm+' · © <a href="https://carto.com/attributions">CARTO</a>'});
     return baseMaps;
     }
-    Object.assign(namespace, { loadVectorAssets, createSafeVectorLayer, installMapWheel, createRasterMaps });
+    Object.assign(namespace, { loadVectorAssets, createSafeVectorLayer, installMapWheel, installPinch, createRasterMaps });
 })(globalThis.Ciclorutas ||= {});

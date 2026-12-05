@@ -31,7 +31,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '3.9.5'
+VERSION = '4.0.1.2'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -122,6 +122,13 @@ def json_object():
 @app.errorhandler(413)
 def too_large(error):
     return jsonify(error='Petición demasiado grande'), 413
+
+
+@app.after_request
+def public_asset_release(response):
+    if request.endpoint == 'static' and request.path.startswith(('/static/js/', '/static/css/')):
+        response.headers['X-Ciclorutas-Release'] = VERSION
+    return response
 
 
 @app.after_request
@@ -521,6 +528,27 @@ def tracks_batch():
             log_fit_error(rid, exc)
             errors.append(rid)
     return jsonify(tracks=result,errors=errors)
+
+
+@app.get('/manifest.webmanifest')
+def pwa_manifest():
+    return send_from_directory(app.static_folder, 'pwa/manifest.webmanifest', mimetype='application/manifest+json')
+
+
+@app.get('/sw.js')
+def pwa_worker():
+    # Root scope, without templating or session/CSRF data. The release value
+    # changes the worker bytes even when its implementation has not changed.
+    source = (Path(app.static_folder) / 'pwa' / 'sw.js').read_text(encoding='utf-8')
+    assets = sorted('/static/' + path.relative_to(app.static_folder).as_posix()
+                    for folder, suffix in (('js', '*.js'), ('css', '*.css'))
+                    for path in (Path(app.static_folder) / folder).glob(suffix))
+    source = source.replace('/*__PWA_CONFIG__*/', 'const RELEASE = ' + json.dumps(VERSION)
+                            + '; const ASSETS = new Set(' + json.dumps(assets) + ');')
+    response = app.response_class(source, mimetype='application/javascript')
+    response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @app.get('/')

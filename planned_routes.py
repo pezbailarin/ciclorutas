@@ -11,7 +11,9 @@ from pathlib import Path
 from limits import MAX_ACTIVITY_BYTES
 import planned_gpx
 import brouter_client
+import geocoder
 import planner_exploration
+import planned_elevation
 
 MODALITIES=('Sin clasificar','Gravel','Carretera','MTB','Cicloturismo')
 FIELDS='id,name,description,modality,favorite,tags,created,modified,deleted,revision,distance,ascent,descent,alt_min,alt_max,alt_complete,circular,point_count'
@@ -253,6 +255,13 @@ def register(app, db, onelap=None):
             conn.execute('DELETE FROM planned_departures WHERE id=?',(rid,))
         return jsonify(ok=True)
 
+    @bp.get('/search')
+    def search_places():
+        try:
+            return jsonify(geocoder.search(request.args.get('q'), request.args.get('lat'), request.args.get('lon')))
+        except geocoder.SearchError as e:
+            return jsonify(error=str(e)),503
+
     @bp.post('/routing')
     def routing():
         try:
@@ -277,6 +286,26 @@ def register(app, db, onelap=None):
             conn.execute('BEGIN IMMEDIATE')
             result,status=revise(conn,rid,body.get('revision'),parsed)
         return jsonify(result),status
+
+    @bp.post('/<rid>/elevations')
+    def complete_elevations(rid):
+        body=request.get_json(silent=True)
+        if not isinstance(body,dict) or type(body.get('revision')) is not int:
+            raise ValueError('Revisión inválida')
+        expected=body['revision']
+        with db() as conn:
+            row=conn.execute('SELECT revision,deleted FROM planned_routes WHERE id=?',(rid,)).fetchone()
+            if row is None: return jsonify(error='Ruta no encontrada'),404
+            if row['deleted'] or row['revision']!=expected: return jsonify(error='El recorrido ha cambiado. Vuelve a abrirlo.'),409
+            geometry=conn.execute('SELECT geometry FROM planned_route_revisions WHERE route_id=? AND revision=?',(rid,expected)).fetchone()[0]
+        try: segments,filled,remaining=planned_elevation.complete(json.loads(geometry))
+        except planned_elevation.ElevationError as e: return jsonify(error=str(e)),503
+        if not filled: return jsonify(id=rid,filled=0,remaining=remaining)
+        parsed=edit_geometry({'segments':segments})
+        with db() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            result,status=revise(conn,rid,expected,parsed)
+        return jsonify(**result,filled=filled,remaining=remaining),status
 
     @bp.post('/<rid>/duplicate')
     def duplicate(rid):

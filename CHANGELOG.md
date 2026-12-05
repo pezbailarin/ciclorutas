@@ -1,3 +1,39 @@
+# 4.0.1.2
+
+- Editor: ubicación favorita sin duplicidad, cierre de ruta diferenciado de ida y vuelta por el mismo trazado.
+- Planificador: recuperación de altitudes coincidentes en uniones; reparación explícita de elevaciones ausentes con interpolación corta y modelos de terreno IGN / Mapterhorn, conservando originales y revisiones.
+
+# 4.0.1.1
+
+- Pellizco de escritorio con zoom fraccionario sin modificar el ajuste de zoom táctil ni el sentido de la rueda.
+- Buscador geográfico sobre el mapa; incorporación de resultados como puntos de paso y ubicaciones favoritas.
+- Editor reorganizado: perfil recordado, ayuda contextual, marcadores de extremos y pasos, iconos SVG, ubicaciones favoritas y combinación de recorridos.
+- Photon: idioma local compatible, registro de errores sin datos de búsqueda y atribución separada.
+- Corrección de la exclusión de geocoder.py y comprobación de archivos COPY del Dockerfile antes de construir.
+
+# 4.0.1
+
+- Buscador geográfico Photon en el editor, centrado y extensión de rutas con el perfil seleccionado.
+- Renderizador SVG compartido para contorno y trazado uniforme; conservación del encuadre al actualizar la misma selección.
+- Gestión de pellizco de escritorio y encuadres con preferencia de movimiento reducido.
+- Documentación de Tailscale Services, sin cambios de infraestructura ni de PWA.
+
+# 4.0.0
+
+- Aplicación web instalable (PWA) con identidad e iconos propios, modo independiente y adaptación a las áreas seguras de pantalla.
+- Service Worker bajo HTTPS: caché exclusiva de código público versionado y pantalla genérica de servidor no disponible. Las actividades, fotos, sesiones, cartografía y API siguen dependiendo de la conexión al servidor.
+- Aviso de actualización con recarga voluntaria, bloqueo con diálogos o editor abiertos y espera cuando hay otras ventanas de Ciclorutas abiertas. No se fuerza la recarga de otras sesiones.
+- Instalación desde el menú cuando el navegador lo permite e instrucciones para Safari. Sin nuevas dependencias, contenedores ni migraciones.
+- Retirada también del número de versión de la pantalla de acceso; se conserva en Configuración.
+
+# 3.9.5.2
+
+- Retirada de la versión de la cabecera principal; se conserva en Configuración.
+
+# 3.9.5.1
+
+- Selector de relieve con iconos SVG de montañas y mapa, tooltip contextual y etiqueta accesible.
+
 # 3.9.5
 
 - Visualizador MapLibre independiente bajo demanda para actividades y recorridos planificados, con relieve a escala real, inclinación, rotación, encuadre y cartografía independiente.

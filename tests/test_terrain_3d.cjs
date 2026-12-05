@@ -60,8 +60,8 @@ function harness({pending=false,center={lng:-0.05,lat:40}}={}){
 }
 test('lazy entry, cursor, POI, framing, style changes, IGN fallback and context loss',async()=>{
   const h=harness(),t=h.nodes.get('terrainToggle');
-  assert.equal(h.requests,0);assert.equal(h.instances.length,0);assert.equal(t.disabled,false);
-  await t.onclick();assert.equal(h.requests,1);assert.equal(h.suspends,1);assert.equal(h.leafNode.style.visibility,'hidden');
+  assert.equal(h.requests,0);assert.equal(h.instances.length,0);assert.equal(t.disabled,false);assert.equal(t.attrs.title,'Activar relieve 3D');assert.equal(t.attrs['aria-pressed'],'false');
+  await t.onclick();assert.equal(t.attrs.title,'Volver al mapa 2D');assert.equal(t.attrs['aria-label'],t.attrs.title);assert.equal(t.attrs['aria-pressed'],'true');assert.equal(h.requests,1);assert.equal(h.suspends,1);assert.equal(h.leafNode.style.visibility,'hidden');
   const a=h.instances[0];assert.equal(a.options.pitch,45);assert.equal(a.options.zoom,11);assert.equal(a.options.style.terrain.exaggeration,1);
   a.emit('load');h.controller.locate([39.3,-0.5]);assert.deepEqual(a.sources.cursor.data.features[0].geometry.coordinates,[-0.5,39.3]);
   a.emit('click:pois',{features:[{properties:{index:0}}]});assert.equal(a.popup.dom,'POI');
@@ -72,7 +72,7 @@ test('lazy entry, cursor, POI, framing, style changes, IGN fallback and context 
   const c=h.instances[2];assert.equal(c.options.style.sources.dem.encoding,'terrarium');assert.equal(h.suspends,1);
   // Late callbacks from removed maps cannot tear down the new instance.
   a.emit('error',{sourceId:'dem'});b.emit('load');assert.equal(h.instances.length,3);
-  c.emit('load');c.emit('webglcontextlost');assert.equal(c.removed,1);assert.equal(h.controller.active(),false);assert.equal(h.leafNode.style.visibility,'');assert.equal(h.resumes,1);assert.equal(t.textContent,'3D');
+  c.emit('load');c.emit('webglcontextlost');assert.equal(c.removed,1);assert.equal(h.controller.active(),false);assert.equal(h.leafNode.style.visibility,'');assert.equal(h.resumes,1);assert.equal(t.attrs.title,'Activar relieve 3D');assert.equal(t.attrs['aria-label'],t.attrs.title);assert.equal(t.attrs['aria-pressed'],'false');
 });
 test('cancelled lazy load never creates a WebGL instance; blocked editor cannot enter',async()=>{
   const h=harness({pending:true}),t=h.nodes.get('terrainToggle');

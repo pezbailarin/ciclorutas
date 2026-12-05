@@ -55,8 +55,17 @@
     const legend=byId('terrainLegend');
     const host=byId('terrainMap'),toggle=byId('terrainToggle'),controls=byId('terrainControls'),baseSelect=byId('terrainBase'),notice=byId('terrainNotice'),key=byId('terrainProvider');
     let gl=null,active=false,ticket=0,base='topo',source='global',timer=null,loaded=false,cursor=null,poiPopup=null,rawPois=[],fallbackMessage='';
+    function syncToggle(){
+      const label=active?'Volver al mapa 2D':'Activar relieve 3D';
+      toggle.setAttribute('aria-pressed',String(active));
+      toggle.setAttribute('title',label);
+      toggle.setAttribute('aria-label',label);
+    }
+    syncToggle();
     function report(s){notice.textContent=s;notice.hidden=!s;}
+    let removePinch=null;
     function destroy(){
+      removePinch?.();removePinch=null;
       clearTimeout(timer);timer=null;loaded=false;poiPopup=null;rawPois=[];
       const old=gl;gl=null;
       try{old?.remove();}catch(e){console.warn('Retirada del mapa 3D:',e);}
@@ -65,7 +74,7 @@
     function leave(message=''){
       if(!active)return;
       ++ticket;active=false;cursor=null;destroy();host.hidden=true;controls.hidden=true;
-      opts.leaf.getContainer().style.visibility='';toggle.textContent='3D';toggle.setAttribute('aria-pressed','false');
+      opts.leaf.getContainer().style.visibility='';syncToggle();
       opts.resume();report(message);
     }
     function data(){
@@ -90,6 +99,7 @@
       const d=data(),api=window.maplibregl;
       let errors=0,baseErrors=0;
       gl=new api.Map({container:host,style:style(base,source,d),center,zoom:Math.max(3,zoom),pitch,bearing,maxPitch:60,maxZoom:19,attributionControl:true,renderWorldCopies:false});
+      removePinch=C.installPinch?.(host,(delta,e)=>{const rect=host.getBoundingClientRect(),p=[e.clientX-rect.left,e.clientY-rect.top];const around=Number.isFinite(p[0])&&Number.isFinite(p[1])?gl.unproject(p):gl.getCenter();gl.zoomTo(Math.max(gl.getMinZoom(),Math.min(gl.getMaxZoom(),gl.getZoom()+delta)),{around,duration:0});});
       const instance=gl,live=()=>active&&ticket===t&&gl===instance;
       key.textContent=source==='ign'?'Relieve: IGN':'Relieve: Mapterhorn';
       gl.addControl(new api.NavigationControl({visualizePitch:true}),'top-right');
@@ -128,7 +138,7 @@
     async function enter(){
       if(active||!opts.allowed())return;
       active=true;const t=++ticket;fallbackMessage='';
-      toggle.textContent='2D';toggle.setAttribute('aria-pressed','true');report('Cargando relieve…');
+      syncToggle();report('Cargando relieve…');
       try{
         const center=opts.leaf.getCenter(),zoom=opts.leaf.getZoom()-1;
         await C.loadVectorAssets();
@@ -148,7 +158,7 @@
     };
     byId('terrainFit').onclick=()=>{
       if(!gl)return;
-      const b=opts.bounds();if(b?.isValid())gl.fitBounds([[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],{padding:40,duration:0,maxZoom:17});
+      const b=opts.bounds();if(b?.isValid())gl.fitBounds([[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],{padding:40,duration:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?0:350,maxZoom:17});
     };
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(gl&&host.clientWidth&&host.clientHeight)gl.resize();}).observe(host);
     return {active:()=>active,leave,update,locate,availability:()=>{toggle.disabled=!opts.allowed();if(active&&toggle.disabled)leave();}};

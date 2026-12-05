@@ -66,3 +66,7 @@ IMMICH_KEY
 IMMICH_API_KEY
 ONELAP_KEY
 MOBVOI_KEY
+
+!geocoder.py
+
+!planned_elevation.py

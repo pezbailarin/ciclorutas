@@ -22,7 +22,7 @@ Solo se envían tras confirmación el nombre, descripción y geometría del reco
 
 ## HTTPS privado
 
-Tailscale Serve termina TLS y limita el acceso a la tailnet según sus políticas. El backend escucha en localhost al activar el script. Se mantiene la autenticación propia. Los certificados públicos pueden revelar el nombre DNS del nodo en registros de transparencia de certificados; no se activa Funnel.
+Tailscale Services o Tailscale Serve termina TLS y limita el acceso a la tailnet según sus políticas. El backend escucha en localhost al activar el script. Se mantiene la autenticación propia. Los certificados públicos pueden revelar el nombre DNS del nodo en registros de transparencia de certificados; no se activa Funnel.
 
 Las cookies de un mismo nombre DNS pueden llegar a servicios de otros puertos. Se utiliza un nombre de cookie propio, pero el aislamiento completo requiere un nombre DNS distinto.
 
@@ -33,3 +33,11 @@ La comparación geográfica del Planificador utiliza únicamente datos de activi
 ## Relieve 3D
 
 El navegador solicita teselas de elevación directamente por HTTPS a [IGN/CNIG](https://www.ign.es/web/ign/portal/estilos-de-los-servicios-de-teselas-vectoriales) (CC BY 4.0, atribución IGN/CNIG) o [Mapterhorn](https://mapterhorn.com/data-access/) ([atribuciones y licencias de sus fuentes](https://mapterhorn.com/attribution)). Los proveedores y los servidores de cartografía base (OpenTopoMap, OpenStreetMap o Esri) pueden conocer la IP y el área visualizada. No reciben los archivos de actividad, POI, nombres, métricas ni fotos. No se descargan elevaciones en 2D. No se presume disponibilidad permanente ni uso ilimitado; no se añade precarga, descarga masiva ni almacenamiento persistente. Los servicios pueden cambiar sus condiciones.
+
+## Aplicación instalada (PWA)
+
+El Service Worker solo almacena código público JavaScript/CSS con el identificador de publicación vigente y una página genérica de error de conexión. No almacena HTML autenticado, API, actividades, fotografías, GPX, mapas ni credenciales. La autenticación y las escrituras siguen dependiendo del servidor. Se conservan las preferencias y cookies habituales del navegador; instalar la aplicación no cambia el modelo de autenticación. La caché se separa por origen HTTPS y se retira al activar una nueva publicación. No contiene datos personales ni requiere un borrado de recorridos al cerrar sesión.
+
+El buscador del editor envía a Photon el texto introducido y el centro aproximado del mapa (redondeado a dos decimales). No envía actividades, credenciales ni sensores. Las respuestas se conservan temporalmente en memoria. Photon es un proveedor externo; su disponibilidad y tratamiento de consultas son independientes de Ciclorutas.
+
+Al solicitar completar elevaciones de un recorrido planificado, Ciclorutas descarga teselas de terreno del IGN/CNIG (CC BY 4.0) o [Mapterhorn](https://mapterhorn.com/attribution). Los proveedores reciben las referencias de tesela necesarias, no el GPX, nombres ni credenciales.
