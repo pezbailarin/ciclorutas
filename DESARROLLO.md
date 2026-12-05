@@ -105,3 +105,7 @@ El hook inspecciona el índice de Git, bloquea nombres de archivos privados y pa
 `static/js/pwa.js` gestiona instalación y actualizaciones. El nuevo worker espera a que se cierren las ventanas o a una actualización explícita desde una única ventana; no hay recarga automática de las demás. El código de la PWA es independiente de Leaflet y MapLibre. La comprobación de diálogos y editor reduce el riesgo de perder cambios; se solicita confirmación porque no todas las operaciones asíncronas se pueden detectar. Las pruebas simuladas no sustituyen las pruebas reales en Chrome y Safari.
 
 El buscador del editor utiliza `geocoder.py` y el endpoint autenticado `/api/planned-routes/search`. La selección reutiliza las operaciones de extensión del editor. El trazado uniforme comparte un renderizador SVG entre contorno y línea, y los gestos de escritorio se gestionan exclusivamente sobre los mapas.
+
+### Sincronización de catálogos
+
+Los listados de actividades, POI y recorridos planificados admiten validadores HTTP ETag débiles sobre el JSON real. El cliente conserva el validador junto a la instantánea en memoria y solicita una respuesta 304 cuando sigue siendo válida. Las ediciones locales invalidan la comparación; la actualización manual sigue solicitando el listado completo. No se usa almacenamiento persistente para datos privados. El servidor sigue preparando el catálogo para verificar su contenido.

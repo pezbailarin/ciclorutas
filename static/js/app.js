@@ -1283,11 +1283,11 @@
       syncBusy=true;const ver=drawVersion,wasTrash=trash,wasPlanner=plannerActive,loadAtStart=catalogLoadToken,editAtStart=metadataEpoch;
       try{
         if(wasPlanner){await planner.sync();return;}
-        const [incoming,nextPoints]=await Promise.all([api('/api/routes?'+new URLSearchParams({trash:trash?'1':'0'})),api('/api/poi')]);
+        const [incoming,nextPoints]=await Promise.all([api('/api/routes?'+new URLSearchParams({trash:trash?'1':'0'}),{snapshot:list}),api('/api/poi',{snapshot:points})]);
         if(editAtStart!==metadataEpoch||ver!==drawVersion||loadAtStart!==catalogLoadToken||wasTrash!==trash||wasPlanner!==plannerActive||editingNow())return;
         if(!Array.isArray(incoming)||!Array.isArray(nextPoints))return;
         const old=list.find(r=>r.id===selected),next=incoming.find(r=>r.id===selected);
-        const changed=JSON.stringify(list)!==JSON.stringify(incoming),poiChanged=JSON.stringify(points)!==JSON.stringify(nextPoints);
+        const changed=list!==incoming&&JSON.stringify(list)!==JSON.stringify(incoming),poiChanged=points!==nextPoints&&JSON.stringify(points)!==JSON.stringify(nextPoints);
         if(!changed&&!poiChanged)return;
         if((old&&!next)||(!selected&&incoming.length)||all&&changed){list=incoming;const preserve=all&&changed,center=map.getCenter(),zoom=map.getZoom();if(!all&&!trash)selected=periodRoutes()[0]?.id||'';await draw();if(preserve&&drawVersion===ver+1){map.stop();map.setView(center,zoom,{animate:false});}return;}
         let detail=null;
@@ -1308,7 +1308,8 @@
     $('logoutForm').onsubmit=async e=>{e.preventDefault();if(await askConfirm('¿Cerrar sesión?',true,'Cerrar sesión'))e.target.submit();};
     $('immichSync').onclick=()=>{const dialog=$('immichDialog'),form=$('immichForm');form.reset();const current=form.querySelector('[value=route]');current.disabled=all||trash||!selected;form.elements.scope.value=current.disabled?'all':'route';const rid=selected;dialog.returnValue='cancel';dialog.addEventListener('close',async()=>{if(dialog.returnValue!=='accept')return;try{await api('/api/immich/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:form.elements.scope.value,route:rid,restore:form.elements.restore.checked})});renderImmichStatus({enabled:true,running:true});}catch(e){renderImmichStatus({enabled:true,error:e.message,imported:0});status('No se pudo solicitar la búsqueda de fotos.',true);}},{once:true});dialog.showModal();checkImmich();};
     globalThis.Ciclorutas.checkImmich=checkImmich;
-    checkImmich();setInterval(checkImmich,15000);
+    checkImmich();setInterval(()=>{if(!document.hidden)checkImmich();},15000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkImmich();});
     let activePeriod=null,activityCatalogNeedsReload=false;
     function leaveActivityTrash(){trash=false;selected='';all=false;restorePeriod=!!activePeriod;calendarDay=null;calendarMonthFilter=false;$('calendarToggle').disabled=false;activityCatalogNeedsReload=true;++catalogLoadToken;}
     $('trash').onclick = () => {

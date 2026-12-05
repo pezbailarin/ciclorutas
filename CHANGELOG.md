@@ -1,3 +1,10 @@
+## 4.0.3.3 — Optimización selectiva
+
+- Validación HTTP condicional de los catálogos de actividades, POI y recorridos planificados, sin guardar datos privados en caché persistente.
+- Se evita transferir y descomprimir catálogos sin cambios; se mantienen las comprobaciones de concurrencia y la actualización manual completa.
+- Se pausa la consulta periódica de estado de Immich cuando la aplicación no está visible y se retoma al volver.
+- Pruebas de validadores, cambios locales y aislamiento de catálogos.
+
 ## 4.0.3.2 — Integridad y concurrencia
 
 - Protección optimista del nombre de actividades y de los cambios de favoritos del planificador.

@@ -32,7 +32,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '4.0.3.2'
+VERSION = '4.0.3.3'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -137,6 +137,16 @@ def public_asset_release(response):
 def compress_json(response):
     if response.mimetype == 'application/json' and not response.direct_passthrough and not response.headers.get('Content-Encoding'):
         response.vary.add('Accept-Encoding')
+        # Compare the actual representation, not a guessed database revision.
+        # The weak validator is identical for compressed and uncompressed JSON.
+        if (request.method == 'GET' and response.status_code == 200
+                and request.path in ('/api/routes', '/api/poi', '/api/planned-routes')):
+            revision = hashlib.sha256(response.get_data()).hexdigest()
+            response.set_etag(revision, weak=True)
+            if request.args.get('refresh') != '1' and request.if_none_match.contains_weak(revision):
+                response.status_code = 304
+                response.set_data(b'')
+                return response
         if request.accept_encodings['gzip'] > 0 and len(response.get_data()) >= 4096:
             data = gzip.compress(response.get_data(), compresslevel=3, mtime=0)
             response.set_data(data)

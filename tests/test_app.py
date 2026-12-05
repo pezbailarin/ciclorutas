@@ -71,6 +71,34 @@ class AppTests(unittest.TestCase):
     def listing(self,trash=False):
         return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
 
+    def test_catalogue_conditional_requests(self):
+        for url in ('/api/routes', '/api/poi', '/api/planned-routes'):
+            with self.subTest(url=url):
+                first=self.client.get(url)
+                self.assertEqual(first.status_code,200)
+                tag=first.headers['ETag']
+                self.assertTrue(tag.startswith('W/'))
+                same=self.client.get(url,headers={'If-None-Match':tag,'Accept-Encoding':'gzip'})
+                self.assertEqual(same.status_code,304)
+                self.assertEqual(same.data,b'')
+                self.assertEqual(same.headers['ETag'],tag)
+                self.assertIn('no-store',same.headers['Cache-Control'])
+                self.assertEqual(self.client.get(url+'?refresh=1',headers={'If-None-Match':tag}).status_code,200)
+        before=self.client.get('/api/routes')
+        self.assertEqual(self.client.put(self.url+'/name',json={'name':'Cambio remoto'}).status_code,200)
+        changed=self.client.get('/api/routes',headers={'If-None-Match':before.headers['ETag']})
+        self.assertEqual(changed.status_code,200)
+        self.assertNotEqual(changed.headers['ETag'],before.headers['ETag'])
+        self.assertEqual(changed.get_json()[0]['name'],'Cambio remoto')
+        self.assertEqual(self.client.get('/api/routes?trash=1',headers={'If-None-Match':changed.headers['ETag']}).status_code,200)
+        before=self.client.get('/api/poi')
+        self.assertEqual(self.poi().status_code,200)
+        self.assertEqual(self.client.get('/api/poi',headers={'If-None-Match':before.headers['ETag']}).status_code,200)
+        from test_planned_routes import GPX
+        before=self.client.get('/api/planned-routes')
+        self.assertEqual(self.client.post('/api/planned-routes/import',data={'file':(io.BytesIO(GPX),'conditional.gpx')}).status_code,201)
+        self.assertEqual(self.client.get('/api/planned-routes',headers={'If-None-Match':before.headers['ETag']}).status_code,200)
+
     def test_planner_api_and_activity_isolation(self):
         from test_planned_routes import GPX
         base='/api/planned-routes'
