@@ -1,3 +1,10 @@
+## 4.0.3.1 — Correcciones y seguridad
+
+- Color uniforme coherente entre mapas 2D y 3D, también en el planificador; se conservan los colores de métricas y bicicletas.
+- Protección Git y Docker de secretos internos fuera de su directorio habitual.
+- Recuperación de la referencia al relieve 3D en README y recomendación de mantener la demo desactivada.
+- Actualización de dependencias y pruebas de regresión.
+
 ## 4.0.2.4 — Papeleras y configuración
 
 - Las papeleras se cierran al cambiar de catálogo.

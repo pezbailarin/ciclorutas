@@ -70,3 +70,10 @@ MOBVOI_KEY
 !geocoder.py
 
 !planned_elevation.py
+
+# Secretos internos, incluso fuera del directorio de datos
+**/.admin-password
+**/.session-key
+**/.immich-key
+**/.onelap-key
+**/.mobvoi-key

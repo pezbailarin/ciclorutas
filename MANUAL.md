@@ -127,7 +127,7 @@ Configuración → Sistema permite consultar espacio libre, cachés, fotografía
 
 ### Sistema
 
-El administrador puede habilitar o deshabilitar la demo desde Sistema. Al desactivarla se invalidan las sesiones demo existentes. El diagnóstico muestra la última copia correcta registrada por backup.sh y advierte si han transcurrido más de 36 horas. La primera copia correcta tras actualizar crea el registro.
+El administrador puede habilitar o deshabilitar la demo desde Sistema. Por seguridad, se recomienda mantenerla desactivada cuando no sea necesaria. Al desactivarla se invalidan las sesiones demo existentes. El diagnóstico muestra la última copia correcta registrada por backup.sh y advierte si han transcurrido más de 36 horas. La primera copia correcta tras actualizar crea el registro.
 
 ### Integraciones
 

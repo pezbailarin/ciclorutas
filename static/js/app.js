@@ -95,8 +95,8 @@
       return box;
     };
 
-    function highContrastMap(){return ['Satélite','PNOA España','IGN Híbrido','CARTO Dark Matter','Immich Dark'].includes(baseName);}
-    function routeStyle(){return {color:highContrastMap()?'#ffdf38':'#287b68',weight:highContrastMap()?5:4,opacity:1,className:'standard-track',smoothFactor:0};}
+    function highContrastMap(){return Ciclorutas.Terrain3D.highContrastMap(baseName);}
+    function routeStyle(){return {color:Ciclorutas.Terrain3D.routeColor(baseName),weight:highContrastMap()?5:4,opacity:1,className:'standard-track',smoothFactor:0};}
     function applyTrackStyle(line){line.setStyle({...routeStyle(),...(all&&bikeMapColor?{color:Bikes.get(line.options.bikeId)?.color||'#9ca3af'}:{})}); const path=line.getElement(); if(path)path.classList.remove('satellite-track');}
 
     map.setView(demoPrefix?[43.15,-1.65]:[39.9864,-0.0513], 11);
@@ -246,7 +246,7 @@
     map.on('zoomend',drawHeat);
     function updateSpeedTrack(){
       if(terrain?.active())queueMicrotask(()=>terrain?.update());
-      if(plannerActive){modeButton.disabled=true;fitButton.disabled=!routeBounds?.isValid();return;}
+      if(plannerActive){plannerLayer.eachLayer(l=>{if(l.options.plannedSelected)l.setStyle({color:Ciclorutas.Terrain3D.routeColor(baseName)});});modeButton.disabled=true;fitButton.disabled=!routeBounds?.isValid();return;}
       const enabled=colorBySpeed&&!all&&!trash&&!!selected;modeButton.disabled=trash||(all?(heatMode||!Bikes.has()):!selected);modeButton.setAttribute('aria-pressed',String(enabled||(all&&!heatMode&&bikeMapColor&&!trash)));fitButton.disabled=!routeBounds?.isValid();syncSpeedMenu();if(modeButton.disabled){speedMenu.hidden=true;modeButton.setAttribute('aria-expanded','false');}
       speedLayer.clearLayers();outlines.clearLayers();keyNode.hidden=true;
       if(all&&heatMode&&!trash){tracks.eachLayer(line=>line.setStyle({opacity:0}));drawHeat();return;}
@@ -869,7 +869,7 @@
           L.marker(latlng, {
             interactive:false, keyboard:false,
             icon:L.divIcon({className:'direction-arrow',iconSize:[12,12],iconAnchor:[6,6],
-              html:`<svg width="12" height="12" viewBox="0 0 12 12" style="transform:rotate(${angle}deg);display:block"><path d="M3 2.5 L9 6 L3 9.5" fill="none" stroke="${!plannerActive&&highContrastMap()?'#202020':'#fff'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`})
+              html:`<svg width="12" height="12" viewBox="0 0 12 12" style="transform:rotate(${angle}deg);display:block"><path d="M3 2.5 L9 6 L3 9.5" fill="none" stroke="${highContrastMap()?'#202020':'#fff'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`})
           }).addTo(directions);
         }
       }
@@ -1407,7 +1407,7 @@
     function clearPlannerMap(){clearExplore();terrainPlanSegments=[];plannerLayer.clearLayers();directionPoints=[];directions.clearLayers();pendingBounds=null;routeBounds=null;clearProfileMarker();}
     function drawPlanned(route,others,showAll,fit){
       if(!plannerActive)return;terrain?.leave();clearPlannerMap();profile=[];smoothProfile=[];profileHover=null;profileRoute='';
-      const bounds=L.latLngBounds([]);const add=(segments,chosen,id)=>{for(const pts of segments){if(!pts.length)continue;const coords=chosen?pts.map(p=>p.slice(0,2)):pts;bounds.extend(L.latLngBounds(coords));if(coords.length<2)continue;const opts={renderer:plannerRenderer,pane:'plannerTrackPane',smoothFactor:0,lineCap:'round',lineJoin:'round',bubblingMouseEvents:false};if(chosen)L.polyline(coords,{...opts,color:'#202522',weight:7,opacity:.85,interactive:false}).addTo(plannerLayer);const line=L.polyline(coords,{...opts,color:chosen?'#36a67c':'#608d86',weight:chosen?4.8:3,opacity:chosen?1:.6,interactive:!chosen}).addTo(plannerLayer);if(!chosen)line.on('click',()=>planner.choose(id));}};
+      const bounds=L.latLngBounds([]);const add=(segments,chosen,id)=>{for(const pts of segments){if(!pts.length)continue;const coords=chosen?pts.map(p=>p.slice(0,2)):pts;bounds.extend(L.latLngBounds(coords));if(coords.length<2)continue;const opts={renderer:plannerRenderer,pane:'plannerTrackPane',smoothFactor:0,lineCap:'round',lineJoin:'round',bubblingMouseEvents:false};if(chosen)L.polyline(coords,{...opts,color:'#202522',weight:7,opacity:.85,interactive:false}).addTo(plannerLayer);const line=L.polyline(coords,{...opts,plannedSelected:chosen,color:chosen?Ciclorutas.Terrain3D.routeColor(baseName):'#608d86',weight:chosen?4.8:3,opacity:chosen?1:.6,interactive:!chosen}).addTo(plannerLayer);if(!chosen)line.on('click',()=>planner.choose(id));}};
       for(const r of others)add(r.segments,false,r.id);
       if(route){for(const p of route.pois||[]){const kind=effectivePoiType(p),[,color,icon]=poiTypes[kind];const marker=L.marker([p.lat,p.lon],{title:p.name||'POI',icon:L.divIcon({className:'poi-symbol category',html:`<span style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${uiPaths[icon]}</svg></span>`,iconSize:[24,24],iconAnchor:[12,29]})}).addTo(plannerLayer);const popup=el('div');popup.append(el('strong',p.name||'POI'),el('p',p.note||''));marker.bindPopup(popup);}terrainPlanSegments=route.segments;add(route.segments,true,route.id);directionPoints=route.overview||route.segments.map(seg=>seg.map(p=>p.slice(0,2)));profile=route.segments.flatMap(seg=>seg.map((p,i)=>[p[3],p[2],p.slice(0,2),null,null,null,null,null,i===0]));profileMessage=route.alt_min==null?'Sin datos de altura':route.alt_complete?'Desliza sobre el perfil para localizar un punto':'Datos de altura incompletos';$('mobileMapStatus').textContent=route.name+' · '+formatDistanceKm(route.distance);}
       else{profileMessage='Selecciona una ruta';$('mobileMapStatus').textContent='';}
@@ -1433,7 +1433,7 @@
       bounds:()=>routeBounds,
       suspend:()=>{suspended=true;suspendedBase=baseSelect?.value||baseName;++baseRequest;if(pendingVector){map.removeLayer(pendingVector);pendingVector=null;}if(isVector(baseName)){map.removeLayer(currentBase);const fallback=fallbackFor(baseName);currentBase=baseMaps[fallback];baseName=fallback;currentBase.addTo(map);}map.closePopup();},
       resume:()=>{if(!suspended)return;suspended=false;const name=suspendedBase;suspendedBase=null;map.invalidateSize({pan:false});if(name)chooseBase(name);},
-      snapshot:()=>{const lines=[];if(plannerActive){for(const coords of terrainPlanSegments)lines.push({coords,color:'#36a67c',width:5});}else{const colored=colorBySpeed&&speedLayer.getLayers().some(l=>l.options.color!=='#111');const group=colored?speedLayer:tracks;group.eachLayer(l=>{if(l.options.color!=='#111')lines.push({coords:l.getLatLngs(),color:l.options.color,width:5});});}const seg=Ciclorutas.Terrain3D.segments(plannerActive?terrainPlanSegments:directionPoints);return {lines,ends:seg.length?[seg[0][0],seg.at(-1).at(-1)]:[],pois:plannerActive?[]:poiEntries.map(e=>e.point),legend:!plannerActive&&!keyNode.hidden?keyNode.cloneNode(true):null};},
+      snapshot:base=>{const lines=[];if(plannerActive){for(const coords of terrainPlanSegments)lines.push({coords,color:Ciclorutas.Terrain3D.routeColor(base),width:5});}else{const colored=colorBySpeed&&speedLayer.getLayers().some(l=>l.options.color!=='#111');const group=colored?speedLayer:tracks;group.eachLayer(l=>{if(l.options.color!=='#111')lines.push({coords:l.getLatLngs(),color:colored||(all&&bikeMapColor)?l.options.color:Ciclorutas.Terrain3D.routeColor(base),width:5});});}const seg=Ciclorutas.Terrain3D.segments(plannerActive?terrainPlanSegments:directionPoints);return {lines,ends:seg.length?[seg[0][0],seg.at(-1).at(-1)]:[],pois:plannerActive?[]:poiEntries.map(e=>e.point),legend:!plannerActive&&!keyNode.hidden?keyNode.cloneNode(true):null};},
       poi:p=>{const box=el('div','','poi-popup-body');box.append(el('strong',p.name||'POI'));if(p.note)box.append(el('p',p.note));if(p.photo){const img=document.createElement('img');img.src='/photos/'+encodeURIComponent(p.photo);img.alt=p.name||'Fotografía';box.append(photoButton(p,img));}const edit=el('button','Editar');edit.onclick=()=>openEditor(p);box.append(edit);return box;},
       hover:p=>{if(!plannerActive)hoverFromMap(p);},unhover:()=>{hoverPos=null;profileHover=null;clearProfileMarker();paintProfile();}
     });

@@ -39,3 +39,10 @@ MOBVOI_KEY
 
 # Local one-off maintenance
 /repair_elevations.sh
+
+# Secretos internos, incluso fuera del directorio de datos
+.admin-password
+.session-key
+.immich-key
+.onelap-key
+.mobvoi-key

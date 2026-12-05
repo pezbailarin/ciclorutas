@@ -8,7 +8,7 @@ No es obligatorio utilizar OnelapFit: también puedes importar tus actividades d
 
 Se instala con Docker en un servidor propio. Puedes utilizarla desde el navegador o instalarla como aplicación (PWA) en el móvil, la tableta o el ordenador mediante HTTPS. Ciclorutas requiere conexión al servidor.
 
-![Vista de actividades de Ciclorutas](docs/screenshots/actividades.webp)
+![Relieve 3D de Ciclorutas](docs/screenshots/relieve-3d.webp)
 
 ## Integración con OnelapFit
 
@@ -31,6 +31,8 @@ Una vez vinculada la cuenta, no necesitas exportar e importar manualmente cada a
 - Estadísticas históricas, récords personales, zonas deportivas y objetivos.
 - Comparación de actividades y gestión de registros duplicados.
 - Gestión de bicicletas, kilometraje, mantenimiento y gastos.
+
+![Vista de actividades de Ciclorutas](docs/screenshots/actividades.webp)
 
 ![Gestión de bicicletas](docs/screenshots/bicicletas.webp)
 
@@ -105,7 +107,7 @@ No publiques directamente el puerto HTTP en Internet. Utiliza HTTPS antes de int
 
 Desde el menú Configuración puedes vincular OnelapFit y ajustar la sincronización automática, conectar Immich o Mobvoi y personalizar tu perfil. Si no utilizas ninguna integración, importa tus archivos desde la interfaz de actividades.
 
-La cuenta de demostración es opcional, está desactivada por defecto y utiliza datos aislados de los del administrador.
+La cuenta de demostración es opcional, está desactivada por defecto y utiliza datos aislados de los del administrador. Por seguridad, mantenla desactivada si no la necesitas.
 
 ## Documentación
 

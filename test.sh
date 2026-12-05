@@ -9,6 +9,7 @@ if [[ $# != 0 ]]; then echo 'Uso: ./test.sh [--backup-only]' >&2; exit 2; fi
 image=$(docker compose config --images)
 if [[ -z "$image" || "$image" == *$'\n'* ]]; then echo 'No se pudo identificar una única imagen de Ciclorutas.' >&2; exit 1; fi
 python3 tests/check_docker_context.py
+python3 tests/check_git_guard.py
 # Build explicitly from current source (does not stop or recreate the service).
 docker compose build ciclorutas
 # /source is deliberately not mounted: only the tests and host backup module.

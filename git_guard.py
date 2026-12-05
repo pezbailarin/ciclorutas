@@ -9,7 +9,7 @@ import sys
 from pathlib import PurePosixPath
 
 ALLOWED_DEMO={'demo_assets/carretera-usa.fit','demo_assets/gravel-espana.fit','demo_assets/garmin-edge1050.fit','demo_assets/etxalar.gpx'}
-BLOCKED_NAMES={'immich_key','immich_api_key','onelap_key','mobvoi_key','.admin-password','.session-key'}
+BLOCKED_NAMES={'immich_key','immich_api_key','onelap_key','mobvoi_key','.admin-password','.session-key','.immich-key','.onelap-key','.mobvoi-key'}
 BLOCKED_DIRS={'data','backups','fit-history','.venv','__pycache__'}
 KEY_ASSIGNMENT=re.compile(rb'''(?im)^[ \t]*(?:export[ \t]+)?(?:IMMICH_(?:API_)?KEY|CARTO_API_KEY|ONELAP_(?:KEY|PASSWORD|TOKEN)|MOBVOI_(?:KEY|PASSWORD|TOKEN)|CICLORUTAS_ADMIN_PASSWORD_HASH)[ \t]*[:=][ \t]*["']?([a-z0-9_./+$=-]{16,})''')
 PRIVATE_KEY=re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----')

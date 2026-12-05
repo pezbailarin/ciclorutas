@@ -28,6 +28,8 @@
     }
     flush();return result;
   }
+  const highContrastMap=base=>['sat','dark','Satélite','PNOA España','IGN Híbrido','CARTO Dark Matter','Immich Dark'].includes(base);
+  const routeColor=base=>highContrastMap(base)?'#ffdf38':'#287b68';
   function geometry(lines){
     return collection(lines.flatMap(l=>segments(l.coords).map(s=>({type:'Feature',geometry:{type:'LineString',coordinates:s.map(p=>[p[1],p[0]])},properties:{color:l.color||'#36a67c',width:l.width||5}}))));
   }
@@ -78,7 +80,7 @@
       opts.resume();report(message);
     }
     function data(){
-      const d=opts.snapshot();
+      const d=opts.snapshot(base);
       legend.replaceChildren();if(d.legend)legend.append(d.legend);legend.hidden=!d.legend;
       rawPois=d.pois.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon));
       return {lines:geometry(d.lines),ends:collection(d.ends.map((p,i)=>point(p,{color:i===0?'#23874e':'#c23b3b'}))),pois:collection(rawPois.map((p,i)=>point([p.lat,p.lon],{color:'#ad7437',index:i})))};
@@ -163,5 +165,5 @@
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(gl&&host.clientWidth&&host.clientHeight)gl.resize();}).observe(host);
     return {active:()=>active,leave,update,locate,availability:()=>{toggle.disabled=!opts.allowed();if(active&&toggle.disabled)leave();}};
   }
-  C.Terrain3D={init,segments,geometry,provider,style,collection};
+  C.Terrain3D={init,segments,geometry,provider,style,collection,highContrastMap,routeColor};
 })(globalThis.Ciclorutas ||= {});
