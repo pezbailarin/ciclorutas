@@ -112,8 +112,8 @@
     <div class="settings-scroll" data-demo="{{ '1' if demo_mode else '0' }}">
     <section id="settingsPersonal" class="settings-pane">
       <form id="personalForm" class="settings-form">
-        <button type="button" id="avatarButton" aria-label="Cambiar avatar" {% if demo_mode %}disabled{% endif %}><img id="avatarImage" alt="Avatar" hidden><span id="avatarPlaceholder">👤</span></button>
-        <input id="avatarFile" type="file" accept="image/*" hidden><button type="button" id="avatarRemove" hidden>Eliminar avatar</button>
+        <div class="settings-avatar-row"><button type="button" id="avatarButton" aria-label="Cambiar avatar" {% if demo_mode %}disabled{% endif %}><img id="avatarImage" alt="Avatar" hidden><span id="avatarPlaceholder">👤</span></button>
+        <input id="avatarFile" type="file" accept="image/*" hidden><button type="button" id="avatarRemove" title="Eliminar avatar" aria-label="Eliminar avatar" hidden><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
         <fieldset {% if demo_mode %}disabled{% endif %}>
           <label>Nombre visible<input name="name" maxlength="100"></label>
           <label>Fecha de nacimiento<input name="birth" type="date"><small id="profileAge"></small></label>
@@ -124,13 +124,14 @@
         </fieldset>
         <p id="personalMessage" role="status" class="settings-message" hidden></p>
       </form>
-      <form id="passwordForm" class="settings-form"><h3>Cambiar contraseña</h3>
+      <form id="passwordForm" class="settings-form"><h3>Seguridad de la cuenta</h3>
+        <button type="button" id="passwordToggle" aria-expanded="false" aria-controls="passwordFields" {% if demo_mode %}disabled{% endif %}>Cambiar contraseña <span aria-hidden="true">⌄</span></button>
         {% if demo_mode %}<p class="subtitle">No disponible en la cuenta de demostración.</p>{% endif %}
-        <fieldset {% if demo_mode %}disabled{% endif %}>
+        <fieldset id="passwordFields" hidden {% if demo_mode %}disabled{% endif %}>
           <label>Contraseña actual<input type="password" name="current" autocomplete="current-password" required maxlength="1024"></label>
           <label>Nueva contraseña<input type="password" name="new" autocomplete="new-password" required minlength="10" maxlength="1024"></label>
           <label>Repetir nueva contraseña<input type="password" name="repeat" autocomplete="new-password" required minlength="10" maxlength="1024"></label>
-          <button type="submit">Cambiar contraseña</button>
+          <div class="settings-password-actions"><button type="button" id="passwordCancel">Cancelar</button><button type="submit" class="primary">Guardar contraseña</button></div>
         </fieldset><p id="passwordMessage" role="status" class="settings-message" hidden></p>
       </form>
     </section>
@@ -206,6 +207,7 @@
     <h3>Optimización de fotografías</h3><p class="subtitle">Las fotos nuevas se optimizan automáticamente para ahorrar espacio sin comprometer su calidad visual. Analiza las existentes para comprobar si necesitan optimización. Se crea una copia de seguridad antes de modificarlas y nunca se alteran los originales de Immich.</p>
     <div class="system-photo-actions"><button id="systemAnalyze" type="button">Analizar</button><button id="systemOptimize" type="button" class="primary" disabled>Optimizar</button><button id="systemRefresh" type="button" title="Actualizar" aria-label="Actualizar"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5"/></svg></button></div>
     <progress id="systemProgress" max="1" value="0" hidden></progress><p id="systemJob" role="status" aria-live="polite" class="settings-message"></p><p id="systemError" class="settings-message" role="alert" hidden></p>
+    <h3 class="system-section-title">Mantenimiento</h3><p class="subtitle">Completa las alturas pendientes de los recorridos planificados. Se conservan el trazado, las alturas válidas y los originales.</p><button id="systemRepairElevations" type="button">Completar elevaciones pendientes</button><p id="systemElevationStatus" role="status" aria-live="polite" class="settings-message" hidden></p>
     {% endif %}</section></div>
   </dialog>
   <dialog id="planImportDialog" aria-labelledby="planImportTitle"><div class="stats-head"><h2 id="planImportTitle">Importar rutas</h2><button id="planImportClose" type="button" aria-label="Cerrar">×</button></div><div class="planner-dialog-body"><label>Archivos GPX<input id="planFiles" type="file" accept=".gpx,application/gpx+xml" multiple></label><label>Modalidad inicial<select id="planImportModality"><option>Sin clasificar</option><option>Gravel</option><option>Carretera</option><option>MTB</option><option>Cicloturismo</option></select></label><p id="planImportStatus" role="status" aria-live="polite" class="muted"></p><div id="planImportResults" class="stack"></div><button id="planImportApply" type="button" class="primary" disabled>Importar</button></div></dialog>

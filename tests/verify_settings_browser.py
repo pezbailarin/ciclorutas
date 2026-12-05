@@ -17,6 +17,7 @@ with sync_playwright() as p:
  page.set_content(html);page.add_style_tag(content=css)
  page.evaluate('''() => {window.mobvoiValidated=false;window.demoEnabled=false;window.Ciclorutas={ $:id=>document.getElementById(id), Performance:{zoneConfig:()=>null}, applyAppearance:()=>{},fmtDate:()=>'',api:async(url,opt={})=>{
  if(url==='/api/settings')return {profile:{},appearance:{}};
+ if(url==='/api/settings/password'){window.passwordRequest=JSON.parse(opt.body);return {ok:true};}
  if(url==='/api/onelap')return {linked:true,auto:true,account:'test',result:{},last_success:1};
  if(url==='/api/immich/status')return {enabled:true,last:Date.now(),imported:0};
  if(url==='/api/settings/immich')return {url:'http://localhost',has_key:true,enabled:true};
@@ -25,7 +26,26 @@ with sync_playwright() as p:
  if(url==='/api/settings/system')return {version:'test-fixture',uptime_seconds:50,disk:{free:100,total:200},database_bytes:20,counts:{photo_bytes:0,route_summary:0,route_overview:0},folders:Object.fromEntries(['fits','history','imports','photo-optimization-backups'].map(x=>[x,{bytes:0}])),backups:[],backup_visible:false,job:{phase:'done',action:'analyze',total:3,candidates:1,errors:0,estimated:100}};
  if(url==='/api/settings/system/demo'){if(opt.method==='PUT')window.demoEnabled=JSON.parse(opt.body).enabled;return {enabled:window.demoEnabled,active:0,limit:2,idle_minutes:30};}return {};}} }''')
  page.add_script_tag(path=str(root/'static/js/settings.js'))
- page.evaluate("document.getElementById('settingsDialog').showModal();document.querySelector('[data-settings=system]').click()")
+ page.evaluate("document.getElementById('settingsDialog').showModal()")
+ assert not page.locator('#passwordFields').is_visible()
+ assert page.locator('#passwordToggle').is_visible()
+ assert page.locator('#personalForm label').first.evaluate('(e)=>getComputedStyle(e).marginTop')=='0px'
+ page.locator('#passwordToggle').click()
+ assert page.locator('#passwordFields').is_visible()
+ assert page.locator('#passwordForm input[name=current]').evaluate('(e)=>document.activeElement===e')
+ page.locator('#passwordForm input[name=current]').fill('temporary-old')
+ page.locator('#passwordCancel').click()
+ assert not page.locator('#passwordFields').is_visible()
+ assert page.locator('#passwordForm input[name=current]').input_value()==''
+ page.locator('#passwordToggle').click()
+ for name,value in [('current','temporary-old'),('new','temporary-new'),('repeat','temporary-new')]:
+  page.locator('#passwordForm input[name='+name+']').fill(value)
+ page.locator('#passwordForm button[type=submit]').click()
+ page.wait_for_function("document.getElementById('passwordMessage').textContent.includes('Contraseña cambiada')")
+ assert page.evaluate('window.passwordRequest.new')=='temporary-new'
+ assert not page.locator('#passwordFields').is_visible()
+ assert page.locator('#passwordForm input[name=new]').input_value()==''
+ page.evaluate("document.querySelector('[data-settings=system]').click()")
  page.wait_for_function("!document.getElementById('systemDemoEnabled').disabled")
  box=page.locator('#systemDemoEnabled').bounding_box();lab=page.locator('label:has(#systemDemoEnabled)').bounding_box()
  assert abs(box['x']-lab['x'])<3 and box['width']<20, (box,lab)

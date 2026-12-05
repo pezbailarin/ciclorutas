@@ -21,6 +21,22 @@ class PlannedElevationTests(unittest.TestCase):
         data=[[[40,0,10],[40.01,0,None],[40.02,0,20]],[[40.03,0,None],[40.04,0,30]]]
         result,filled,remaining=elevation.complete(data,lambda p:None)
         self.assertEqual((filled,remaining),(0,2));self.assertIsNone(result[0][1][2]);self.assertIsNone(result[1][0][2])
+    def test_activity_copy_six_missing_points_local_only(self):
+        data=[[[40+i*0.00005,0,10+i if i not in range(100,106) else None] for i in range(5693)]]
+        result,_,missing=elevation.complete_local(data)
+        self.assertEqual(missing,6)
+        self.assertEqual(len(result[0]),5693)
+        self.assertEqual([p[:2] for p in result[0]],[p[:2] for p in data[0]])
+        self.assertEqual([p[2] for p in result[0][100:106]],list(range(110,116)))
+        self.assertTrue(all(a[2]==b[2] for a,b in zip(data[0],result[0]) if a[2] is not None))
+        self.assertIsNone(data[0][100][2])
+
+    def test_activity_copy_leaves_unsupported_gaps(self):
+        data=[[[40,0,None],[40.01,0,10],[40.02,0,None],[40.03,0,20]],[[41,0,None]]]
+        result,_,missing=elevation.complete_local(data)
+        self.assertEqual(missing,3)
+        self.assertEqual(result,data)
+
     def test_tiles_and_cache(self):
         calls=[]
         def opener(request,timeout):

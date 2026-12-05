@@ -1012,3 +1012,25 @@ dialog :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 #terrainToggle .terrain-icon-map,#terrainToggle[aria-pressed="true"] .terrain-icon-mountains{display:none}
 #terrainToggle[aria-pressed="true"] .terrain-icon-map{display:block}
 @media(pointer:coarse){#terrainToggle{min-width:44px;min-height:44px}}
+
+.right .route-actions{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+
+/* Compact configuration controls, without affecting other dialogs. */
+#settingsDialog .settings-scroll{padding:10px 12px}
+#settingsDialog label{margin:0;gap:3px;line-height:1.25}
+#settingsDialog .settings-form,#settingsDialog .settings-form fieldset{gap:7px}
+#settingsDialog .settings-grid{gap:7px 8px;align-items:end}
+#settingsDialog input:not([type=checkbox]):not([type=radio]):not([type=file]),#settingsDialog select{box-sizing:border-box;width:100%;min-width:0;min-height:36px;height:36px;padding:6px 9px;margin:0;font-size:14px}
+#settingsDialog .settings-avatar-row{display:flex;align-items:center;justify-content:center;gap:8px;position:relative;margin:0 auto 3px}
+#settingsDialog #avatarButton{width:64px;height:64px;font-size:28px}
+#settingsDialog #avatarRemove{position:absolute;left:100%;margin-left:7px;width:34px;height:34px;padding:6px;display:grid;place-items:center;color:var(--danger)}
+#settingsDialog #avatarRemove svg{width:18px;height:18px}
+#settingsDialog #passwordForm{margin-top:10px;padding-top:9px}
+#settingsDialog #passwordForm h3{margin:0;font-size:15px}
+#settingsDialog .settings-password-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+#settingsDialog #passwordToggle{justify-self:start;display:flex;align-items:center;gap:9px;font-weight:600;background:var(--green-soft);border-color:var(--green);color:var(--text)}
+#settingsDialog .settings-form button.primary{background:var(--green);color:white;border-color:var(--green);font-weight:600}
+#settingsDialog .settings-form small,#settingsDialog .settings-form p{margin:0}
+#settingsDialog #settingsLinks .integration-card{padding:8px;gap:6px}
+#settingsDialog #settingsLinks .integration-config{gap:6px}
+@media(max-width:980px){#settingsDialog input:not([type=checkbox]):not([type=radio]):not([type=file]),#settingsDialog select{font-size:16px;min-height:40px;height:40px}#settingsDialog .settings-password-actions button,#settingsDialog #passwordToggle{min-height:40px}}

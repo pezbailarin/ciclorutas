@@ -14,11 +14,11 @@
       const type = response.headers.get('content-type') || '';
       const body = await response.text();
       if (!response.ok) {
-        let detail = body || response.statusText;
+        let detail = `Error HTTP ${response.status}`;
         if (type.includes('application/json')) {
           try {
             const data = JSON.parse(body);
-            detail = data.error || data.message || body || response.statusText;
+            detail = data.error || data.message || detail;
           } catch (_) {}
         }
         throw new Error(detail || 'Error de comunicación');

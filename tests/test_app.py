@@ -103,13 +103,14 @@ class AppTests(unittest.TestCase):
     def test_planner_complete_elevation_api(self):
         base='/api/planned-routes'
         points=[[[40,0,10],[40.0001,0,None],[40.0002,0,20],[40.01,0,None]]]
-        res=self.client.post(base+'/create',json={'name':'Alturas','segments':points})
+        with patch('planned_elevation.sample_dem',return_value=None):
+            res=self.client.post(base+'/create',json={'name':'Alturas','segments':points})
         self.assertEqual(res.status_code,201)
         url=base+'/'+res.get_json()['id']; original=self.client.get(url+'/original').data
         before=self.client.get(url).get_json()
         with patch('planned_elevation.sample_dem',return_value=35):
             res=self.client.post(url+'/elevations',json={'revision':1})
-        self.assertEqual(res.status_code,200);self.assertEqual(res.get_json()['filled'],2)
+        self.assertEqual(res.status_code,200);self.assertEqual(res.get_json()['filled'],1)
         after=self.client.get(url).get_json()
         self.assertEqual(after['revision'],2);self.assertTrue(after['alt_complete'])
         self.assertEqual(after['distance'],before['distance']);self.assertEqual(after['segments'][0][0][2],10)
@@ -518,6 +519,11 @@ class AppTests(unittest.TestCase):
     def test_duplicate_fit_preferred_live(self):
         (self.root/'history/copy.fit').write_bytes(self.path.read_bytes())
         self.assertEqual([r['id'] for r in self.listing()],[self.rid])
+
+    def test_note_conflict_preserves_server_text(self):
+        self.assertEqual(self.client.put(self.url+'/note',json={'note':'Primera','base_note':''}).status_code,200)
+        self.assertEqual(self.client.put(self.url+'/note',json={'note':'Otra','base_note':''}).status_code,409)
+        self.assertEqual(self.listing()[0]['note'],'Primera')
 
     def test_names_notes_and_validation(self):
         self.assertEqual(self.client.put(self.url+'/name',json={'name':' Mi ruta '}).status_code,200)

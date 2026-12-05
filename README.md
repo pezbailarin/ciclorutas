@@ -8,10 +8,6 @@ No es obligatorio utilizar OnelapFit: también puedes importar tus actividades d
 
 Se instala con Docker en un servidor propio. Puedes utilizarla desde el navegador o instalarla como aplicación (PWA) en el móvil, la tableta o el ordenador mediante HTTPS. Ciclorutas requiere conexión al servidor.
 
-![Recorrido gravel sobre relieve 3D del IGN, con perfil de altura y ficha del recorrido](docs/screenshots/relieve-3d.webp)
-
-*Visualización tridimensional de un recorrido planificado, con cartografía topográfica, relieve real del IGN y perfil de elevación.*
-
 ![Vista de actividades de Ciclorutas](docs/screenshots/actividades.webp)
 
 ## Integración con OnelapFit
@@ -45,9 +41,7 @@ Una vez vinculada la cuenta, no necesitas exportar e importar manualmente cada a
 - Importación y exportación GPX, conservando el archivo original.
 - Creación y edición de recorridos mediante BRouter, con perfiles gravel, carretera, MTB y cicloturismo, además de trazado manual.
 - Modificación de tramos sin recalcular el resto de la ruta.
-- Búsqueda geográfica de lugares y direcciones, con incorporación de puntos de paso al recorrido.
-- Ubicaciones favoritas, cierre de rutas, ida y vuelta por el mismo camino, recorte, inversión y combinación de recorridos.
-- Recuperación de elevaciones ausentes y cálculo de desniveles sin alterar el trazado.
+- Ubicaciones favoritas, conexiones de ida y vuelta, recorte, inversión y combinación de recorridos.
 - Duplicación y creación de variantes sin alterar el recorrido de partida.
 - Envío de recorridos a OnelapFit.
 - Exploración de caminos aparentemente nuevos, superposición con el mapa de calor y comparación de recorridos previstos y realizados.

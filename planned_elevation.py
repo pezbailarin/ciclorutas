@@ -53,27 +53,33 @@ def sample_dem(p, cache, budget, opener):
     return None
 
 
+def complete_local(segments):
+    """Repair exact duplicates and short bracketed gaps, without network access."""
+    result=[[p[:3] for p in group] for group in segments]
+    known={tuple(p[:2]):p[2] for group in result for p in group if p[2] is not None}
+    original_missing=sum(p[2] is None for group in result for p in group)
+    for group in result:
+        for p in group:
+            if p[2] is None: p[2]=known.get(tuple(p[:2]))
+        i=0
+        while i<len(group):
+            if group[i][2] is not None: i+=1; continue
+            start=i
+            while i<len(group) and group[i][2] is None: i+=1
+            if start==0 or i==len(group): continue
+            distances=[0.0]
+            for j in range(start,i+1): distances.append(distances[-1]+planned_gpx.distance(group[j-1],group[j]))
+            if 0<distances[-1]<=100:
+                a,b=group[start-1][2],group[i][2]
+                for j in range(start,i): group[j][2]=round(a+(b-a)*distances[j-start+1]/distances[-1],1)
+    return result, known, original_missing
+
+
 def complete(segments, sampler=None):
     """Copy geometry, repair exact duplicates and small bracketed gaps, then sample DEM."""
     if not _lock.acquire(blocking=False): raise ElevationError('Ya se están completando elevaciones. Inténtalo más tarde.')
     try:
-        result=[[p[:3] for p in group] for group in segments]
-        known={tuple(p[:2]):p[2] for group in result for p in group if p[2] is not None}
-        original_missing=sum(p[2] is None for group in result for p in group)
-        for group in result:
-            for p in group:
-                if p[2] is None: p[2]=known.get(tuple(p[:2]))
-            i=0
-            while i<len(group):
-                if group[i][2] is not None: i+=1; continue
-                start=i
-                while i<len(group) and group[i][2] is None: i+=1
-                if start==0 or i==len(group): continue
-                distances=[0.0]
-                for j in range(start,i+1): distances.append(distances[-1]+planned_gpx.distance(group[j-1],group[j]))
-                if 0<distances[-1]<=100:
-                    a,b=group[start-1][2],group[i][2]
-                    for j in range(start,i): group[j][2]=round(a+(b-a)*distances[j-start+1]/distances[-1],1)
+        result,known,original_missing = complete_local(segments)
         cache={}; budget=[0,time.monotonic()+35]; opener=urllib.request.build_opener(NoRedirect()).open
         for group in result:
             for p in group:

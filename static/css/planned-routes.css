@@ -64,3 +64,7 @@ body.planner-editing #mobileMapStatus{display:none!important}
 .planner-editing #map .leaflet-top.leaflet-right{max-width:calc(100% - 55px)}
 .planner-editing #map .track-tools{flex-wrap:wrap;max-width:calc(100% - 10px)}
 @media(min-width:981px){.planner-editing #map .planner-search{flex-shrink:1;min-width:145px}}
+
+.planner-editor-control .planner-copy-option{display:flex;flex-direction:row;align-items:center;gap:7px;margin:0;padding:3px 0;line-height:1.3;cursor:pointer}
+.planner-editor-control .planner-copy-option input[type=checkbox]{appearance:auto;width:17px;height:17px;min-width:17px;min-height:0;flex:0 0 17px;margin:0;padding:0;accent-color:var(--green)}
+.planner-editor-control .planner-tool-help.error{font-size:14px;font-weight:700;line-height:1.4;border:1px solid var(--danger);border-radius:8px;padding:8px;background:var(--surface);color:var(--danger);overflow-wrap:anywhere;min-height:0}

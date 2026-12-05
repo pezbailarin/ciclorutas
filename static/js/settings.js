@@ -18,14 +18,34 @@
   function hrHint(){const f=$('personalForm').elements,p={birth:f.birth.value,max_hr:Number(f.max_hr.value)||null,rest_hr:Number(f.rest_hr.value)||null,hr_method:f.hr_method.value};const z=C.Performance.zoneConfig(p);$('hrProfileHint').textContent=z?`FC máxima: ${z.max} ppm (${z.estimated?'estimada por Tanaka':'introducida'}). Método: ${z.method==='reserve'?'Karvonen':'% FC máxima'}.`:'Introduce la fecha de nacimiento o FC máxima y, para Karvonen, FC en reposo válida.';}
   for(const k of ['birth','max_hr','rest_hr','hr_method'])$('personalForm').elements[k].addEventListener('input',()=>{age();hrHint();});
   $('personalForm').onsubmit=async e=>{e.preventDefault();if(demo)return;const f=e.currentTarget,profile={};for(const k of ['name','birth','height','weight','rest_hr','max_hr','ftp','hr_method']){const el=f.elements[k];profile[k]=el.type==='number'?(el.value===''?null:Number(el.value)):el.value;}try{await send('',{profile});C.Performance.cancel();hrHint();message('personalMessage','✓ Perfil guardado');}catch(e){message('personalMessage',e.message,'error');}};
-  $('passwordForm').onsubmit=async e=>{e.preventDefault();if(demo)return;const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;try{await send('/password',Object.fromEntries(new FormData(f)),'POST');f.reset();message('passwordMessage','✓ Contraseña cambiada.');}catch(e){message('passwordMessage',e.message,'error');}finally{b.disabled=false;}};
+  function closePassword(clearMessage=true){$('passwordForm').reset();$('passwordFields').hidden=true;$('passwordToggle').hidden=false;$('passwordToggle').setAttribute('aria-expanded','false');if(clearMessage)message('passwordMessage','');}
+  $('passwordToggle').onclick=()=>{if(demo)return;message('passwordMessage','');$('passwordFields').hidden=false;$('passwordToggle').setAttribute('aria-expanded','true');$('passwordToggle').hidden=true;$('passwordForm').elements.current.focus();};
+  $('passwordCancel').onclick=()=>{closePassword();$('passwordToggle').focus();};
+  $('passwordForm').onsubmit=async e=>{e.preventDefault();if(demo)return;const f=e.currentTarget,b=f.querySelector('[type=submit]');b.disabled=true;$('passwordCancel').disabled=true;try{await send('/password',Object.fromEntries(new FormData(f)),'POST');closePassword(false);message('passwordMessage','✓ Contraseña cambiada.');}catch(e){message('passwordMessage',e.message,'error');}finally{b.disabled=false;$('passwordCancel').disabled=false;}};
   $('avatarButton').onclick=()=>{if(!demo)$('avatarFile').click();};$('avatarFile').onchange=async e=>{if(demo||!e.target.files[0])return;const body=new FormData();body.append('photo',e.target.files[0]);try{await api('/api/settings/avatar',{method:'POST',body});avatar(true);message('personalMessage','✓ Avatar actualizado');}catch(e){message('personalMessage',e.message,'error');}finally{e.target.value='';}};
   $('avatarRemove').onclick=async()=>{if(demo)return;try{await api('/api/settings/avatar',{method:'DELETE'});avatar(false);message('personalMessage','✓ Avatar eliminado');}catch(e){message('personalMessage',e.message,'error');}};
   $('appearanceForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,p={};for(const k of ['theme','map_light','map_dark','arrows','compass','telemetry','trophies']){const el=f.elements[k];p[k]=el.type==='checkbox'?el.checked:el.value;}try{if(!demo)await saveAppearance(p);C.applyAppearance(p);message('appearanceMessage','✓ Preferencias guardadas');}catch(e){message('appearanceMessage',e.message,'error');}};
   $('settingsToggle').onclick=()=>{$('brandOptions').hidden=true;$('brandToggle').setAttribute('aria-expanded','false');dialog.showModal();showTab('personal');fetchProfile();};
-  dialog.addEventListener('close',()=>{$('passwordForm').reset();$('brandToggle').focus();});
+  dialog.addEventListener('close',()=>{closePassword();$('brandToggle').focus();});
   fetchProfile(true);
   if(demo)return;
+  let elevationBusy=false;
+  $('systemRepairElevations').onclick=async()=>{
+    if(elevationBusy)return;
+    const button=$('systemRepairElevations');elevationBusy=true;button.disabled=true;
+    let completed=0,partial=0,failed=0;
+    try{
+      const rows=await api('/api/planned-routes');
+      const pending=rows.filter(r=>!r.alt_complete);
+      if(!pending.length){message('systemElevationStatus',`Las ${rows.length} rutas tienen elevaciones completas.`);return;}
+      if(!confirm(`¿Completar las elevaciones pendientes de ${pending.length} rutas? Se consultará IGN o Mapterhorn.`))return;
+      for(const [i,r] of pending.entries()){
+        message('systemElevationStatus',`Completando elevaciones · ${i+1}/${pending.length}`,'pending');
+        try{const result=await api('/api/planned-routes/'+encodeURIComponent(r.id)+'/elevations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:r.revision})});if(result.remaining)partial++;else completed++;}catch(e){failed++;}
+      }
+      message('systemElevationStatus',`${rows.length} analizadas · ${completed} reparadas · ${partial} incompletas · ${failed} errores.`,partial||failed?'error':'ok');
+    }catch(e){message('systemElevationStatus',friendly(e),'error');}finally{elevationBusy=false;button.disabled=false;}
+  };
   const bytes=n=>{const units=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<units.length-1){n/=1024;i++;}return Number(n).toLocaleString('es-ES',{maximumFractionDigits:1})+' '+units[i];};
   function paintSystemJob(j){systemJob=j;const busy=j.running||systemBusy;$('systemAnalyze').disabled=!!busy;$('systemOptimize').disabled=!!busy||j.phase!=='done'||j.action!=='analyze'||!j.candidates;
     const p=$('systemProgress');p.hidden=!j.running;p.max=Math.max(1,j.total||0);p.value=j.processed||0;

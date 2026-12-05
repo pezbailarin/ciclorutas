@@ -40,4 +40,4 @@ El Service Worker solo almacena código público JavaScript/CSS con el identific
 
 El buscador del editor envía a Photon el texto introducido y el centro aproximado del mapa (redondeado a dos decimales). No envía actividades, credenciales ni sensores. Las respuestas se conservan temporalmente en memoria. Photon es un proveedor externo; su disponibilidad y tratamiento de consultas son independientes de Ciclorutas.
 
-Al solicitar completar elevaciones de un recorrido planificado, Ciclorutas descarga teselas de terreno del IGN/CNIG (CC BY 4.0) o [Mapterhorn](https://mapterhorn.com/attribution). Los proveedores reciben las referencias de tesela necesarias, no el GPX, nombres ni credenciales.
+Al importar o guardar recorridos planificados con alturas ausentes, o al solicitar completar elevaciones, Ciclorutas descarga teselas de terreno del IGN/CNIG (CC BY 4.0) o [Mapterhorn](https://mapterhorn.com/attribution). Los proveedores reciben las referencias de tesela necesarias, no el GPX, nombres ni credenciales.

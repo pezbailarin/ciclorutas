@@ -17,6 +17,27 @@ GPX=b'''<?xml version="1.0" encoding="UTF-8"?>
 </trkseg><trkseg><trkpt lat="41" lon="0"><ele>100</ele></trkpt><trkpt lat="41.001" lon="0"><ele>96</ele></trkpt></trkseg></trk></gpx>'''
 
 class PlannedGPXTests(unittest.TestCase):
+    def test_automatic_repair_preserves_geometry_and_metadata(self):
+        data=planner.edit_geometry({'segments':[[[40,0,10],[40.0001,0,None],[40.0002,0,20],[40.01,0,None]]]})
+        data.update(name='Original',description='Texto')
+        with patch('planned_elevation.sample_dem',return_value=35):
+            fixed=planner.repair_geometry(data)
+        self.assertTrue(fixed['alt_complete'])
+        self.assertEqual([p[2] for p in fixed['segments'][0]],[10,15,20,35])
+        self.assertEqual([p[:2] for p in fixed['segments'][0]],[p[:2] for p in data['segments'][0]])
+        self.assertEqual(fixed['distance'],data['distance'])
+        self.assertEqual((fixed['name'],fixed['description']),('Original','Texto'))
+        self.assertIsNone(data['segments'][0][1][2])
+
+    def test_automatic_repair_all_missing_or_unavailable(self):
+        data=planner.edit_geometry({'segments':[[[40,0,None],[40.01,0,None]]]})
+        with patch('planned_elevation.sample_dem',return_value=None):
+            self.assertIs(planner.repair_geometry(data),data)
+        with patch('planned_elevation.sample_dem',return_value=45):
+            fixed=planner.repair_geometry(data)
+        self.assertTrue(fixed['alt_complete'])
+        self.assertEqual([p[2] for p in fixed['segments'][0]],[45,45])
+
     def test_distance_and_elevation_respect_segments(self):
         r=gpx.parse(GPX,'test.gpx')
         self.assertAlmostEqual(r['distance'],222.39,places=1)
@@ -53,6 +74,55 @@ class PlannedGPXTests(unittest.TestCase):
 class PlannedStorageTests(unittest.TestCase):
     def setUp(self):
         self.conn=sqlite3.connect(':memory:');self.conn.row_factory=sqlite3.Row;self.addCleanup(self.conn.close);planner.init(self.conn)
+
+    def test_saved_elevation_repair_preserves_original_and_revision(self):
+        rid=planner.insert(self.conn,GPX,'original.gpx',gpx.parse(GPX,'original.gpx'))['id']
+        parsed=planner.edit_geometry({'segments':[[[40,0,20],[40.002,0,None]]]})
+        planner.revise(self.conn,rid,1,parsed)
+        self.conn.commit()
+        @contextlib.contextmanager
+        def db():
+            with self.conn: yield self.conn
+        with patch('planned_elevation.sample_dem',return_value=30):
+            result,status=planner.repair_saved_elevations(db,rid,2)
+            self.assertEqual((status,result['filled'],result['remaining'],result['revision']),(200,1,0,3))
+            self.assertEqual(planner.repair_saved_elevations(db,rid,2)[1],409)
+            self.assertEqual(planner.repair_saved_elevations(db,rid,3)[0]['filled'],0)
+        self.assertEqual(self.conn.execute('SELECT raw FROM planned_route_originals').fetchone()[0],GPX)
+        self.assertEqual(self.conn.execute('SELECT count(*) FROM planned_route_revisions').fetchone()[0],3)
+        geometry=json.loads(self.conn.execute('SELECT geometry FROM planned_route_revisions WHERE revision=3').fetchone()[0])
+        self.assertEqual([p[:3] for p in geometry[0]],[[40,0,20],[40.002,0,30]])
+        self.conn.execute('UPDATE planned_routes SET deleted=1 WHERE id=?',(rid,))
+        self.assertEqual(planner.repair_saved_elevations(db,rid,3)[1],409)
+
+    def test_activity_copy_pois_and_geometry(self):
+        body={'name':'Copia','modality':'Gravel','description':'Nota','segments':[[[40,0,20],[40.001,0,25]]],'pois':[{'lat':40,'lon':0,'name':'Fuente','note':'Agua','category':'water'}]}
+        result=planner.create_manual(self.conn,body,planner.edit_geometry(body))
+        poi=self.conn.execute('SELECT * FROM planned_pois').fetchone()
+        self.assertEqual((poi['route_id'],poi['name'],poi['note'],poi['category']),(result['id'],'Fuente','Agua','water'))
+        self.assertEqual([p[:3] for p in json.loads(self.conn.execute('SELECT geometry FROM planned_route_revisions').fetchone()[0])[0]],body['segments'][0])
+
+    def test_activity_reconversion_replaces_trash_but_keeps_active_copies(self):
+        body={'activity_copy':True,'name':'Copia','segments':[[[40,0,20],[40.001,0,25]]], 'pois':[{'lat':40,'lon':0,'name':'Fuente','category':'water'}]}
+        parsed=planner.edit_geometry(body)
+        with self.conn:
+            old=planner.create_manual(self.conn,body,parsed)['id']
+            active=planner.create_manual(self.conn,body,parsed)['id']
+            self.conn.execute('UPDATE planned_routes SET deleted=1 WHERE id=?',(old,))
+        with self.assertRaises(ValueError):
+            with self.conn:
+                planner.create_manual(self.conn,{**body,'pois':[{'lat':999,'lon':0}]},parsed)
+        self.assertEqual(self.conn.execute('SELECT deleted FROM planned_routes WHERE id=?',(old,)).fetchone()[0],1)
+        with self.conn:
+            result=planner.create_manual(self.conn,body,parsed)
+        self.assertFalse(result['duplicate'])
+        self.assertNotIn(result['id'],(old,active))
+        self.assertEqual({r[0] for r in self.conn.execute('SELECT id FROM planned_routes')},{active,result['id']})
+        for table in ('planned_route_originals','planned_route_revisions','planned_activity_links','planned_pois'):
+            self.assertEqual(self.conn.execute('SELECT count(*) FROM '+table+' WHERE route_id=?',(old,)).fetchone()[0],0)
+        self.assertEqual(self.conn.execute('SELECT count(*) FROM planned_pois WHERE route_id=?',(result['id'],)).fetchone()[0],1)
+        with self.conn:
+            self.assertTrue(planner.create_manual(self.conn,{**body,'activity_copy':False},parsed)['duplicate'])
 
     def test_import_duplicate_and_original_immutable(self):
         with self.conn:

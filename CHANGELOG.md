@@ -1,3 +1,34 @@
+## 4.0.2.4 — Papeleras y configuración
+
+- Las papeleras se cierran al cambiar de catálogo.
+- La conversión permite copias independientes y sustituye coincidencias exactas descartadas al guardar, en una transacción.
+- Errores de guardado destacados; configuración compacta, avatar y cambio de contraseña desplegable.
+
+## 4.0.2.3 — Mantenimiento de elevaciones
+
+- Reparación masiva trasladada del planificador a Configuración → Sistema → Mantenimiento.
+- Reparación automática y control de revisiones conservados.
+- Exclusión del script local de mantenimiento en Git.
+
+## 4.0.2.2 — Elevaciones del planificador
+
+- Icono de mapa con lápiz para convertir actividades.
+- Reparación de alturas ausentes al importar, guardar o duplicar geometría; originales y alturas válidas intactos.
+- Acción de catálogo para completar las elevaciones pendientes, de forma secuencial y con confirmación.
+
+## 4.0.2.1 — Ajustes de conversión
+
+- Acción de conversión mediante icono de mapa junto a la papelera.
+- Opciones del editor alineadas horizontalmente.
+- Reparación local de huecos cortos de elevación al copiar actividades, sin modificar coordenadas ni alturas válidas.
+
+## 4.0.2 — Sincronización, integridad de la edición y reutilización de actividades
+
+- Comprobación al recuperar el foco y cada 30 segundos, con protección de formularios.
+- Borradores locales de anotaciones y comprobación de conflictos.
+- Eliminación de la anotación automática de Immich.
+- Creación de recorridos desde actividades con POI manuales opcionales.
+
 # 4.0.1.2
 
 - Editor: ubicación favorita sin duplicidad, cierre de ruta diferenciado de ida y vuelta por el mismo trazado.

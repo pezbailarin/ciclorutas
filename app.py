@@ -27,11 +27,12 @@ import duplicates
 import comparisons
 import records
 import performance
+import planned_elevation
 from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '4.0.1.2'
+VERSION = '4.0.2.4'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -842,7 +843,11 @@ def update_bike(bid=None):
     try:
         with db() as conn:
             conn.execute('BEGIN IMMEDIATE')
-            bid=bikes.save(conn,json_object(),bid)
+            payload=json_object()
+            if bid and 'expected_bike' in payload:
+                current=next((b for b in bikes.get_bikes(conn) if b['id']==bid),None)
+                if current!=payload['expected_bike']: return jsonify(error='La ficha de bicicleta ha cambiado en otro dispositivo.'),409
+            bid=bikes.save(conn,payload,bid)
         return jsonify(id=bid)
     except (ValueError,TypeError,OverflowError) as exc:
         return jsonify(error=str(exc)),400
@@ -990,6 +995,35 @@ def route_detail(route_id):
         bikes.annotate(conn,[route])
     route.update(poi_flags_map().get(route_id, {'poi_has_photo': False, 'poi_text_only': False}))
     return jsonify(route)
+
+
+@app.get('/api/routes/<route_id>/planned-draft')
+def planned_draft(route_id):
+    path=all_route_files().get(route_id)
+    if not path: abort(404)
+    route=parse_fit(route_id,path)
+    segments=[]
+    modality='Sin clasificar'
+    for kind,d in activity_messages(route_id,path)[0]:
+        if kind=='session':
+            modality={'gravel_cycling':'Gravel','road':'Carretera','road_cycling':'Carretera','mountain':'MTB','mountain_biking':'MTB','touring':'Cicloturismo'}.get(str(d.get('sub_sport')).lower(),modality)
+        if kind!='record': continue
+        lat,lon=d.get('position_lat'),d.get('position_long')
+        if lat is None or lon is None: continue
+        lat,lon=lat*180/2**31,lon*180/2**31
+        if abs(lat)>90 or abs(lon)>180: continue
+        alt=d.get('enhanced_altitude')
+        if alt is None: alt=d.get('altitude')
+        if not isinstance(alt,(int,float)) or not math.isfinite(alt): alt=None
+        if not segments or d.get('segment_start'): segments.append([])
+        segments[-1].append([lat,lon,alt])
+    with db() as conn:
+        pois=[dict(r) for r in conn.execute("SELECT lat,lon,name,note,category FROM poi WHERE route=? AND (photo IS NULL OR photo='') AND category!='photo' AND id NOT IN (SELECT poi FROM immich_imports)",(route_id,))]
+        if modality=='Sin clasificar':
+            bike=conn.execute('SELECT b.kind FROM bikes b JOIN route_bikes rb ON rb.bike_id=b.id WHERE rb.id=?',(route_id,)).fetchone()
+            if bike: modality=next((m for m in ('Gravel','Carretera','MTB','Cicloturismo') if m.casefold()==bike[0].casefold()),modality)
+    segments, _, _ = planned_elevation.complete_local(segments)
+    return jsonify(name=resolved_route_name(route),description=route_note(route_id),modality=modality,segments=segments,pois=pois)
 
 
 def comparison_geometry(rid,path):
@@ -1185,6 +1219,10 @@ def save_route_note(route_id):
         abort(400, 'Anotación inválida')
     note = note.strip()
     with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        current = conn.execute('SELECT note FROM route_notes WHERE id=?',(route_id,)).fetchone()
+        if 'base_note' in payload and payload['base_note'] != (current[0] if current else ''):
+            return jsonify(error='Las anotaciones han cambiado en otro dispositivo. Se conserva tu borrador.'),409
         if note:
             conn.execute('INSERT OR REPLACE INTO route_notes VALUES (?,?)', (route_id, note))
             conn.execute('INSERT OR IGNORE INTO personalized_routes VALUES (?)', (route_id,))
@@ -1439,6 +1477,7 @@ from immich_config import ImmichConfig
 immich_config = None if DEMO_ROOT else ImmichConfig(DATA, os.environ.get('IMMICH_URL', ''), os.environ.get('IMMICH_API_KEY', ''))
 with db() as conn:
     conn.execute('CREATE TABLE IF NOT EXISTS immich_imports (asset TEXT PRIMARY KEY, route TEXT NOT NULL, poi TEXT NOT NULL)')
+    conn.execute("UPDATE poi SET note='' WHERE note IN ('Importada desde Immich','Importada de Immich') AND id IN (SELECT poi FROM immich_imports)")
     conn.execute('CREATE TABLE IF NOT EXISTS immich_scans (route TEXT PRIMARY KEY, stamp TEXT NOT NULL, scanned REAL NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS personalized_routes (id TEXT PRIMARY KEY)')
     # Existing manual metadata is evidence of previous personalization; automatic photos are not.
@@ -1597,7 +1636,7 @@ def sync_route(route_id, route, restore=False, issues=None):
                 if not immich_import_allowed(conn, aid, route_id, restore): continue
                 if conn.execute('SELECT 1 FROM hidden_routes WHERE id=? UNION SELECT 1 FROM purged_routes WHERE id=? UNION SELECT 1 FROM activity_sources WHERE member=?',(route_id,route_id,route_id)).fetchone(): continue
                 tmp.replace(target)
-                conn.execute('INSERT INTO poi (id,route,lat,lon,name,note,photo) VALUES (?,?,?,?,?,?,?)',(poi_id,route_id,lat,lon,'Foto · '+taken.astimezone(LOCAL_ZONE).strftime('%H:%M'),'Importada desde Immich',name))
+                conn.execute('INSERT INTO poi (id,route,lat,lon,name,note,photo) VALUES (?,?,?,?,?,?,?)',(poi_id,route_id,lat,lon,'Foto · '+taken.astimezone(LOCAL_ZONE).strftime('%H:%M'),'',name))
                 conn.execute('INSERT OR REPLACE INTO immich_imports VALUES (?,?,?)',(aid,route_id,poi_id))
             invalidate_inventory()
             count+=1
