@@ -525,6 +525,38 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.put(self.url+'/note',json={'note':'Otra','base_note':''}).status_code,409)
         self.assertEqual(self.listing()[0]['note'],'Primera')
 
+    def test_name_conflict_and_repeated_edits(self):
+        first=self.client.get(self.url).get_json()
+        self.assertIsNone(first['base_name'])
+        result=self.client.put(self.url+'/name',json={'name':'Primera','base_name':None})
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.get_json()['base_name'],'Primera')
+        self.assertEqual(self.client.put(self.url+'/name',json={'name':'Obsoleta','base_name':None}).status_code,409)
+        self.assertEqual(self.client.put(self.url+'/name',json={'name':'Segunda','base_name':'Primera'}).status_code,200)
+        self.assertEqual(self.client.get(self.url).get_json()['name'],'Segunda')
+
+    def test_planner_metadata_revision_returned(self):
+        from test_planned_routes import GPX
+        base='/api/planned-routes'
+        result=self.client.post(base+'/import',data={'file':(io.BytesIO(GPX),'original.gpx')})
+        self.assertEqual(result.status_code,201)
+        url=base+'/'+result.get_json()['id']
+        old=self.client.get(url).get_json()['modified']
+        first=self.client.put(url,json={'name':'Primera','expected_modified':old})
+        self.assertEqual(first.status_code,200)
+        current=first.get_json()['modified']
+        self.assertEqual(self.client.put(url,json={'favorite':True,'expected_modified':old}).status_code,409)
+        self.assertEqual(self.client.put(url,json={'name':'Segunda','expected_modified':current}).status_code,200)
+        self.assertEqual(self.client.get(url).get_json()['name'],'Segunda')
+
+    def test_filename_collision_preserves_legacy_priority(self):
+        other=self.root/'history'/self.path.name
+        make_fit(other,2000)
+        with self.assertLogs(self.m.app.logger,level='WARNING') as logs:
+            self.assertEqual(self.m.raw_route_files()[self.rid],self.path)
+        self.assertIn('event=activity_filename_collision count=1',logs.output[0])
+        self.assertEqual(self.m.raw_route_files()[self.rid],self.path)
+
     def test_names_notes_and_validation(self):
         self.assertEqual(self.client.put(self.url+'/name',json={'name':' Mi ruta '}).status_code,200)
         self.assertEqual(self.client.put(self.url+'/note',json={'note':' Nota '}).status_code,200)

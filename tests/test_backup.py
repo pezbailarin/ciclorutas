@@ -80,6 +80,43 @@ class BackupTests(unittest.TestCase):
             with contextlib.closing(sqlite3.connect(self.data/'map.sqlite')) as db:
                 self.assertEqual(db.execute(f'SELECT count(*) FROM {table}').fetchone()[0],1)
 
+    def test_backup_waits_for_activity_publication(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        folder=self.data/'imports'; folder.mkdir()
+        name='a'*64+'--route.gpx'
+        entered=threading.Event()
+        original=b.exclusive
+        @contextlib.contextmanager
+        def observed(path):
+            entered.set()
+            with original(path): yield
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with original(self.data/'.photo-backup.lock'):
+                with patch.object(b,'exclusive',observed):
+                    future=pool.submit(self.archive)
+                    self.assertTrue(entered.wait(5))
+                    self.assertFalse(future.done())
+                    (folder/name).write_bytes(b'complete original')
+                    self.change_note()
+            archive=future.result(timeout=15)
+        dest,_=self.extract(archive)
+        self.assertEqual((dest/'data/imports'/name).read_bytes(),b'complete original')
+        self.assertEqual(self.notes(dest/'data'),'newer')
+
+    def test_backup_rejects_changed_imported_original(self):
+        import shutil
+        folder=self.data/'imports'; folder.mkdir()
+        path=folder/('b'*64+'--route.gpx'); path.write_bytes(b'original')
+        copy=shutil.copy2
+        def changed(src,dst,*args,**kwargs):
+            result=copy(src,dst,*args,**kwargs)
+            if src==path: path.write_bytes(b'changed')
+            return result
+        with patch.object(b.shutil,'copy2',changed):
+            with self.assertRaisesRegex(ValueError,'Original cambiado'): b.backup()
+        self.assertFalse(list(self.backups.glob(b.PATTERN)))
+
     def test_imported_original_in_backup(self):
         folder=self.data/'imports'; folder.mkdir()
         name='a'*64+'--route.gpx'; (folder/name).write_bytes(b'original activity')

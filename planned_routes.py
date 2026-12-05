@@ -392,8 +392,9 @@ def register(app, db, onelap=None):
             if r['deleted']: return jsonify(error='Recupera primero la ruta'),409
             if 'expected_modified' in body and body['expected_modified']!=r['modified']: return jsonify(error='La ficha ha cambiado en otro dispositivo.'),409
             m=metadata(body,r)
-            conn.execute('UPDATE planned_routes SET name=?,description=?,modality=?,favorite=?,tags=?,modified=? WHERE id=?',(m['name'],m['description'],m['modality'],int(m['favorite']),json.dumps(m['tags']),now(),rid))
-            return jsonify(ok=True)
+            modified=now()
+            conn.execute('UPDATE planned_routes SET name=?,description=?,modality=?,favorite=?,tags=?,modified=? WHERE id=?',(m['name'],m['description'],m['modality'],int(m['favorite']),json.dumps(m['tags']),modified,rid))
+            return jsonify(ok=True,modified=modified)
 
     @bp.get('/<rid>/<kind>')
     def download(rid,kind):

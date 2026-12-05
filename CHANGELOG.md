@@ -1,3 +1,10 @@
+## 4.0.3.2 — Integridad y concurrencia
+
+- Protección optimista del nombre de actividades y de los cambios de favoritos del planificador.
+- Actualización de la revisión tras renombrar un recorrido planificado; protección adicional de anotaciones y sincronizaciones pendientes.
+- Aviso sin datos personales ante colisiones de identificadores, conservando el comportamiento y los identificadores existentes.
+- Verificación de originales importados durante el respaldo y pruebas de concurrencia del bloqueo compartido.
+
 ## 4.0.3.1 — Correcciones y seguridad
 
 - Color uniforme coherente entre mapas 2D y 3D, también en el planificador; se conservan los colores de métricas y bicicletas.

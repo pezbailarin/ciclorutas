@@ -620,20 +620,26 @@
       root.append(box);
     }
 
-    async function saveRouteName(routeId, input) {
+    let metadataEpoch=0;
+    async function saveRouteName(detail, input) {
+      const routeId=detail.id;
+      metadataEpoch++;
       const response = await api(`/api/routes/${routeId}/name`, {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: input.value})
+        body: JSON.stringify({name: input.value,base_name:detail.base_name})
       });
       const route = list.find(item => item.id === routeId);
       if (route) {route.name = response.name;route.personalized=true;}
+      metadataEpoch++;
+      detail.base_name=response.base_name;detail.name=response.name;
       input.value = response.name;
       renderList();
       status('Nombre guardado.');
     }
 
     async function saveRouteNote(routeId, textarea) {
+      metadataEpoch++;
       const response = await api(`/api/routes/${routeId}/note`, {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
@@ -641,6 +647,7 @@
       });
       const route = list.find(item => item.id === routeId);
       if (route) {route.note = response.note;if(response.note)route.personalized=true;}
+      metadataEpoch++;
       textarea.value = response.note;
       renderList();
       status(response.note ? 'Anotaciones guardadas.' : 'Anotaciones borradas.');
@@ -685,7 +692,7 @@
         name:route.name||route.filename,
         date:route.start_time?fmtDate(route):'',
         bikePicker,
-        saveName:input=>saveRouteName(route.id,input),
+        saveName:input=>saveRouteName(route,input),
         assignBike:async value=>{
           await Bikes.assign([route.id],value);
           // Assignment is already committed; a subsequent refresh failure is not a failed save.
@@ -1270,26 +1277,26 @@
     $('refresh').onclick = () => load(true);
     let immichLast=null,immichRefreshPending=false;
     let syncBusy=false;
-    function editingNow(){return !!document.querySelector('dialog[open],.activity-name-form:not([hidden]),input:focus,[contenteditable=true]:focus')||adding||moveSession||plannedEditor.active();}
+    function editingNow(){return !!document.querySelector('dialog[open],.activity-name-form:not([hidden]),.annotation-form:not([hidden]),input:focus,textarea:focus,[contenteditable=true]:focus')||adding||moveSession||plannedEditor.active();}
     async function synchronize(){
       if(syncBusy||document.hidden||editingNow()||terrain?.active()||(!plannerActive&&$('routes').getAttribute('aria-busy')==='true'))return;
-      syncBusy=true;const ver=drawVersion,wasTrash=trash,wasPlanner=plannerActive,loadAtStart=catalogLoadToken;
+      syncBusy=true;const ver=drawVersion,wasTrash=trash,wasPlanner=plannerActive,loadAtStart=catalogLoadToken,editAtStart=metadataEpoch;
       try{
         if(wasPlanner){await planner.sync();return;}
         const [incoming,nextPoints]=await Promise.all([api('/api/routes?'+new URLSearchParams({trash:trash?'1':'0'})),api('/api/poi')]);
-        if(ver!==drawVersion||loadAtStart!==catalogLoadToken||wasTrash!==trash||wasPlanner!==plannerActive||editingNow())return;
+        if(editAtStart!==metadataEpoch||ver!==drawVersion||loadAtStart!==catalogLoadToken||wasTrash!==trash||wasPlanner!==plannerActive||editingNow())return;
         if(!Array.isArray(incoming)||!Array.isArray(nextPoints))return;
         const old=list.find(r=>r.id===selected),next=incoming.find(r=>r.id===selected);
         const changed=JSON.stringify(list)!==JSON.stringify(incoming),poiChanged=JSON.stringify(points)!==JSON.stringify(nextPoints);
         if(!changed&&!poiChanged)return;
-        const oldList=list;list=incoming;
-        if((old&&!next)||(!selected&&incoming.length)||all&&changed){if(document.querySelector('.annotation-form:not([hidden])')){list=oldList;return;}const preserve=all&&changed,center=map.getCenter(),zoom=map.getZoom();if(!all&&!trash)selected=periodRoutes()[0]?.id||'';await draw();if(preserve&&drawVersion===ver+1){map.stop();map.setView(center,zoom,{animate:false});}return;}
-        setupPeriods();renderList();
-        if(old&&next&&(old.name!==next.name||old.note!==next.note||old.bike_id!==next.bike_id)&&!document.querySelector('.annotation-form:not([hidden])')){
-          const detail=await api('/api/routes/'+encodeURIComponent(selected));
-          if(ver!==drawVersion||editingNow()||document.querySelector('.annotation-form:not([hidden])')){if(ver===drawVersion)list=oldList;return;}
-          renderDetails(detail);
+        if((old&&!next)||(!selected&&incoming.length)||all&&changed){list=incoming;const preserve=all&&changed,center=map.getCenter(),zoom=map.getZoom();if(!all&&!trash)selected=periodRoutes()[0]?.id||'';await draw();if(preserve&&drawVersion===ver+1){map.stop();map.setView(center,zoom,{animate:false});}return;}
+        let detail=null;
+        if(old&&next&&(old.name!==next.name||old.note!==next.note||old.bike_id!==next.bike_id)){
+          detail=await api('/api/routes/'+encodeURIComponent(selected));
+          if(editAtStart!==metadataEpoch||ver!==drawVersion||loadAtStart!==catalogLoadToken||wasTrash!==trash||wasPlanner!==plannerActive||editingNow())return;
         }
+        list=incoming;setupPeriods();renderList();
+        if(detail)renderDetails(detail);
         if(poiChanged){points=nextPoints;renderPois(true);}
       }catch(e){console.warn('Sincronización:',e.message);}finally{syncBusy=false;}
     }

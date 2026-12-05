@@ -32,7 +32,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '4.0.3.1'
+VERSION = '4.0.3.2'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -78,20 +78,21 @@ def automatic_names(routes, custom):
                 result[rid] += ' · '+minute + (f' ({i})' if len(items)>1 else '')
     return result
 
-def resolved_route_name(route):
+def resolved_route_name(route, with_base=False):
     files = all_route_files()
     with db() as conn:
         custom = dict(conn.execute('SELECT id,name FROM route_names'))
         summaries = {r['id']:json.loads(r['payload']) for r in conn.execute('SELECT id,payload FROM route_summary') if r['id'] in files}
     rid = route['id']
-    if rid in custom: return custom[rid]
+    if rid in custom: return (custom[rid], custom[rid]) if with_base else custom[rid]
     summaries[rid] = route
     # Listing normally populates the summaries; fill only missing entries on direct access.
     for key,path in files.items():
         if key not in summaries and key not in custom:
             try: summaries[key] = compact_summary(key,path)
             except Exception: pass
-    return automatic_names([r for r in summaries.values() if not r.get('zero_distance')],custom).get(rid,default_route_name(route))
+    name = automatic_names([r for r in summaries.values() if not r.get('zero_distance')],custom).get(rid,default_route_name(route))
+    return (name, None) if with_base else name
 
 app = Flask(__name__)
 app.logger.setLevel(logging.INFO)
@@ -302,14 +303,25 @@ def all_route_files(include_hidden=False):
         _, _, files, hidden = _inventory
         return {rid:path for rid,path in files.items() if include_hidden or rid not in hidden}
 
+_collision_state = set()
+_collision_lock = threading.Lock()
+
 def raw_route_files():
-    return {
-        hashlib.sha256(path.name.encode()).hexdigest()[:24]: path
-        for folder in (HISTORY, FIT, IMPORTS)
-        for path in sorted(folder.iterdir() if folder.exists() else [])
-        if path.is_file() and not path.is_symlink() and path.suffix.lower() in ('.fit','.gpx','.tcx') and not path.name.startswith('.')
-    }
-    
+    global _collision_state
+    files = {}; collisions = set()
+    for folder in (HISTORY, FIT, IMPORTS):
+        for path in sorted(folder.iterdir() if folder.exists() else []):
+            if not path.is_file() or path.is_symlink() or path.suffix.lower() not in ('.fit','.gpx','.tcx') or path.name.startswith('.'):
+                continue
+            rid = hashlib.sha256(path.name.encode()).hexdigest()[:24]
+            if rid in files and files[rid] != path: collisions.add(rid)
+            files[rid] = path
+    with _collision_lock:
+        if collisions != _collision_state:
+            if collisions: app.logger.warning('event=activity_filename_collision count=%d',len(collisions))
+            _collision_state = collisions
+    return files
+
 
 def _scan_route_files():
     files = raw_route_files()
@@ -986,7 +998,7 @@ def route_detail(route_id):
     if not path:
         abort(404)
     route = parse_fit(route_id, path)
-    route['name'] = resolved_route_name(route)
+    route['name'], route['base_name'] = resolved_route_name(route, with_base=True)
     if 'source_provenance' in route:
         route['sources']=[dict(id=i,filename=p.name.split('--',1)[-1]) for i,p in group_paths(route_id,path)]
     route['note'] = route_note(route_id)
@@ -1203,10 +1215,14 @@ def rename_route(route_id):
         abort(400, 'Nombre inválido')
     name = name.strip()
     with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        current = conn.execute('SELECT name FROM route_names WHERE id=?',(route_id,)).fetchone()
+        if 'base_name' in payload and payload['base_name'] != (current[0] if current else None):
+            return jsonify(error='El nombre ha cambiado en otro dispositivo. Cancela y vuelve a abrir la actividad.'),409
         conn.execute('INSERT OR REPLACE INTO route_names VALUES (?,?)', (route_id, name))
         conn.execute('INSERT OR IGNORE INTO personalized_routes VALUES (?)', (route_id,))
     invalidate_inventory()
-    return jsonify(name=name)
+    return jsonify(name=name,base_name=name)
 
 
 @app.put('/api/routes/<route_id>/note')

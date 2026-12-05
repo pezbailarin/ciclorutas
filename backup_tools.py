@@ -115,7 +115,8 @@ def backup():
                 imported = stage/'data/imports'; imported.mkdir()
                 for src in (DATA/'imports').iterdir():
                     if src.is_file() and not src.is_symlink() and re.fullmatch(r'[0-9a-f]{64}--[\w. -]+\.(fit|gpx|tcx)',src.name):
-                        shutil.copy2(src,imported/src.name)
+                        before=digest(src); shutil.copy2(src,imported/src.name)
+                        if digest(imported/src.name)!=before or digest(src)!=before: raise ValueError(f'Original cambiado: {src.name}')
             for kind in ('fits','history'):
                 folder=stage/'data'/kind; folder.mkdir()
                 for src in original_files(DATA/kind):

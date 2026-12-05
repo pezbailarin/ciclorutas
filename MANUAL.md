@@ -27,6 +27,8 @@ Mueve el cursor sobre el perfil para localizar el punto correspondiente en el ma
 
 ## Anotaciones y puntos de interés
 
+Si otro dispositivo modifica un nombre, una anotación o una ficha planificada mientras la editas, Ciclorutas puede rechazar el guardado para evitar sobrescribir los cambios. Copia el texto que quieras conservar, cancela y actualiza la ficha antes de repetir la edición. Las anotaciones mantienen además su borrador local hasta guardar o cancelar.
+
 Edita el título y la anotación de una ruta desde Detalles. El icono de nota de la tarjeta permite leer la anotación completa; el de cámara o chincheta indica fotografías o puntos de interés.
 
 Pulsa Añadir POI y elige un lugar en el mapa, o pulsa directamente sobre el trazado (mantén pulsado en el móvil). Escribe el nombre y la descripción, elige una categoría y añade una foto si quieres. El modo Automático selecciona Fotografía cuando hay una imagen y General en otro caso. Puedes utilizar las coordenadas de una foto que tenga ubicación registrada.
