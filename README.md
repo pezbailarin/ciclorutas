@@ -1,12 +1,10 @@
 # Ciclorutas
 
-**Tus salidas en bicicleta, tus estadísticas y tus próximos recorridos, en tu propio servidor.**
+Aplicación web autohospedada para organizar, analizar y planificar rutas en bicicleta. Integra OnelapFit y permite importar actividades FIT, GPX y TCX sin servicios de sincronización externos.
 
-Ciclorutas es una aplicación web autohospedada para organizar, analizar y planificar rutas en bicicleta. Está pensada especialmente para usuarios de ciclocomputadores compatibles con OnelapFit que desean automatizar la gestión de sus actividades y preparar nuevos recorridos desde una única aplicación.
+Se instala con Docker. Acceso desde el navegador o mediante PWA por HTTPS. Requiere conexión al servidor.
 
-No es obligatorio utilizar OnelapFit: también puedes importar tus actividades directamente mediante archivos FIT, GPX y TCX. Ciclorutas funciona de forma independiente, sin necesidad de Endurain ni de sincronizadores externos.
-
-Se instala con Docker en un servidor propio. Puedes utilizarla desde el navegador o instalarla como aplicación (PWA) en el móvil, la tableta o el ordenador mediante HTTPS. Ciclorutas requiere conexión al servidor.
+Proyecto personal de código público. No se aceptan contribuciones externas.
 
 ![Relieve 3D de Ciclorutas](docs/screenshots/relieve-3d.webp)
 
@@ -19,7 +17,7 @@ La integración nativa con OnelapFit permite automatizar la gestión de tus sali
 - Consultar y analizar los datos registrados por el ciclocomputador.
 - Crear o modificar recorridos y enviarlos directamente a tu cuenta de OnelapFit para transferirlos al ciclocomputador desde su aplicación móvil.
 
-Una vez vinculada la cuenta, no necesitas exportar e importar manualmente cada actividad. La integración utiliza una API no oficial de OnelapFit internacional, por lo que su disponibilidad depende del servicio externo.
+La sincronización utiliza una API no oficial de OnelapFit internacional y depende de su disponibilidad.
 
 ## Características
 
@@ -105,9 +103,9 @@ No publiques directamente el puerto HTTP en Internet. Utiliza HTTPS antes de int
 
 ### Configuración inicial
 
-Desde el menú Configuración puedes vincular OnelapFit y ajustar la sincronización automática, conectar Immich o Mobvoi y personalizar tu perfil. Si no utilizas ninguna integración, importa tus archivos desde la interfaz de actividades.
+Configuración permite vincular OnelapFit, Immich y Mobvoi, ajustar la sincronización y editar el perfil. La importación manual está disponible desde Actividades.
 
-La cuenta de demostración es opcional, está desactivada por defecto y utiliza datos aislados de los del administrador. Por seguridad, mantenla desactivada si no la necesitas.
+La cuenta de demostración es opcional, está desactivada por defecto y utiliza datos aislados de los del administrador. Mantener desactivada la cuenta demo cuando no sea necesaria.
 
 ## Documentación
 

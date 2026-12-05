@@ -812,7 +812,7 @@
       heading.append(indicator);
       const content = el('div', '', 'annotation-content');
       const read = el('div', route.note || 'Todavía no hay anotaciones.', 'annotation-read');
-      const edit = el('button', '✎ Editar', 'annotation-edit');
+      const edit = el('button', 'Editar', 'annotation-edit');edit.prepend(uiIcon('pencil'));
       edit.type = 'button';
       const noteArea = document.createElement('textarea');
       noteArea.value = route.note || ''; noteArea.maxLength = Math.max(5000,noteArea.value.length);

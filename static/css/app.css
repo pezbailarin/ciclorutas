@@ -10,7 +10,7 @@
     button.primary{background:var(--green);color:white;border-color:var(--green)}
     button.danger{color:var(--danger);border-color:#e0bcbc}
     button:disabled{opacity:.45;cursor:default}
-    input:not([type=file]),select,textarea{width:100%;padding:10px 12px;border:1px solid #c7d4cc;border-radius:10px;background:white;color:var(--text)}
+    input:not([type=file]):where(:not([type=checkbox],[type=radio])),select,textarea{width:100%;padding:10px 12px;border:1px solid #c7d4cc;border-radius:10px;background:white;color:var(--text)}
     textarea{min-height:110px;resize:vertical}
     header{display:flex;align-items:center;gap:14px;padding:14px 18px;background:var(--green-dark);color:white}
     header strong{font-size:23px}
@@ -222,7 +222,7 @@
     @media(max-width:980px){ #themeToggle{min-width:34px;min-height:34px;padding:6px}#themeToggle .theme-label{display:none}}
     :root{--profile-fill:#dcece3;--profile-alt:#287b68;--profile-speed:#1766be;--profile-hr:#b83d48;--profile-cad:#a16a15;--profile-hover:#0066ff}
     :root[data-theme=dark]{color-scheme:dark;--bg:#151c1a;--panel:#1b2522;--line:#35453e;--text:#e1ece6;--muted:#a6bcb1;--green:#5db99e;--green-dark:#102c25;--green-soft:#29473d;--danger:#ff9b9b;--surface:#24312c;--input:#17211e;--profile-fill:#29493e;--profile-alt:#68c6a3;--profile-speed:#75b6ff;--profile-hr:#ff929e;--profile-cad:#edbd69;--profile-hover:#76b7ff}
-    [data-theme=dark] button,[data-theme=dark] input:not([type=file]),[data-theme=dark] select,[data-theme=dark] textarea{background:var(--input);color:var(--text);border-color:var(--line)}
+    [data-theme=dark] button,[data-theme=dark] input:not([type=file]):where(:not([type=checkbox],[type=radio])),[data-theme=dark] select,[data-theme=dark] textarea{background:var(--input);color:var(--text);border-color:var(--line)}
     [data-theme=dark] button.primary,[data-theme=dark] .route-actions button.primary{background:#287b68;border-color:#54a98e;color:white}
     [data-theme=dark] button.danger,[data-theme=dark] .route-actions button.danger{background:#322525;border-color:#70464a;color:var(--danger)}
     [data-theme=dark] input::placeholder,[data-theme=dark] textarea::placeholder{color:#91a49a}
@@ -258,8 +258,7 @@
 :root[data-theme=dark] {--bg:#111a17;--panel:#17221e;--surface:#202e28;--input:#17251f;--line:#35483e;--text:#e4eee8;--muted:#a9bfb2;--green:#79cbb0;--green-soft:#29483b;--green-dark:#102b22;--shadow:0 2px 8px #0003}
 body {font-size:var(--font-body);letter-spacing:-.012em;background:var(--bg)}
 .ui-icon {width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-button,input,select,textarea {transition:background-color .12s,border-color .12s;letter-spacing:inherit}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {outline:2px solid var(--green);outline-offset:2px}
+button,input,select,textarea {letter-spacing:inherit}
 header {height:var(--header-h);padding:0 16px;gap:10px;border-bottom:1px solid #ffffff20;background:var(--green-dark)}
 header strong {font-size:21px;font-weight:730;letter-spacing:-.045em} header>span {font-size:var(--font-small);opacity:.72} header img {width:28px;height:28px}
 .desktop-layout button,#themeToggle {display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:7px;font-weight:550}
@@ -530,7 +529,7 @@ header #brandToggle[aria-expanded=true] .brand-chevron{transform:rotate(180deg)}
 #bikeDialog{padding:14px;background:var(--panel);color:var(--text);max-height:92dvh}
 #bikeDialog .bike-tabs{margin:8px 0;gap:5px}
 #bikeDialog button{padding:6px 9px}
-#bikeDialog input:not([type=file]),#bikeDialog select,#statsDialog select{padding:6px 8px;min-height:32px;font-size:13px}
+#bikeDialog input:not([type=file]):where(:not([type=checkbox],[type=radio])),#bikeDialog select,#statsDialog select{padding:6px 8px;min-height:32px;font-size:13px}
 #bikeDialog .bike-fields{gap:7px 10px;margin:6px 0}
 #bikeDialog .bike-fields label{margin:0;gap:3px}
 #bikeDialog .bike-fields .bike-check{flex-direction:row;align-items:center;gap:6px;min-height:26px}
@@ -581,7 +580,7 @@ header #brandToggle[aria-expanded=true] .brand-chevron{transform:rotate(180deg)}
 @media(max-width:480px){.bike-summary-hero{gap:8px}.bike-main-pair{gap:7px 12px}.bike-summary-photo .bike-photo{max-height:135px}.bike-summary-dates{font-size:11px}}
 
 /* Shared interface scale — compact controls, consistent surfaces and spacing. */
-:root{--radius-small:6px;--radius-control:9px;--radius-dialog:14px;--space-small:4px;--space-control:8px;--space-section:16px;--space-dialog:24px;--font-small:12px;--font-body:14px;--font-medium:16px;--font-heading:20px;--font-metric:24px;--font-large:28px;--shadow-popover:0 3px 12px #0003;--shadow-dialog:0 14px 45px #0004}
+:root{--radius-small:6px;--radius-control:9px;--radius-dialog:14px;--space-small:4px;--space-control:8px;--space-section:16px;--space-dialog:20px;--font-small:12px;--font-body:14px;--font-medium:16px;--font-heading:20px;--font-metric:24px;--font-large:28px;--shadow-popover:0 3px 12px #0003;--shadow-dialog:0 14px 45px #0004}
 button,select,input:not([type=file]):not([type=checkbox]):not([type=radio]),textarea{border-radius:var(--radius-control)}
 button,select,input,textarea{transition:border-color 150ms,background-color 150ms,color 150ms}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
@@ -1029,8 +1028,21 @@ dialog :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 #settingsDialog #passwordForm h3{margin:0;font-size:15px}
 #settingsDialog .settings-password-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}
 #settingsDialog #passwordToggle{justify-self:start;display:flex;align-items:center;gap:9px;font-weight:600;background:var(--green-soft);border-color:var(--green);color:var(--text)}
-#settingsDialog .settings-form button.primary{background:var(--green);color:white;border-color:var(--green);font-weight:600}
+#settingsDialog .settings-form button.primary{background:#24785d;color:white;border-color:#24785d;font-weight:600}
 #settingsDialog .settings-form small,#settingsDialog .settings-form p{margin:0}
 #settingsDialog #settingsLinks .integration-card{padding:8px;gap:6px}
 #settingsDialog #settingsLinks .integration-config{gap:6px}
 @media(max-width:980px){#settingsDialog input:not([type=checkbox]):not([type=radio]):not([type=file]),#settingsDialog select{font-size:16px;min-height:40px;height:40px}#settingsDialog .settings-password-actions button,#settingsDialog #passwordToggle{min-height:40px}}
+
+/* Controles de formulario y acciones de diálogo. */
+:root{--input:#fff;--field-line:#aabdb2;--action-bg:#edf3ef}
+:root[data-theme=dark]{--field-line:#60786b;--action-bg:#293a32}
+dialog :is(input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),textarea,select){border-color:var(--field-line);background:var(--input)}
+dialog button:not(.primary):not(.danger):not([aria-pressed]):not([role=tab]):not(.activity-name){border-color:var(--line)}
+dialog .dialog-actions{flex-wrap:wrap;gap:8px;margin-top:12px}
+dialog .dialog-actions button:not(.primary):not(.danger){background:var(--action-bg)}
+:is(dialog,#planFilters) label:not(.profile-legend label):has(> input:is([type=checkbox],[type=radio])){display:flex;align-items:center;justify-content:flex-start;gap:7px;line-height:1.35}
+:is(dialog,#planFilters) label:not(.profile-legend label) > input:is([type=checkbox],[type=radio]){appearance:auto;width:17px;height:17px;min-width:17px;min-height:0;flex:0 0 17px;padding:0;margin:0;accent-color:var(--green)}
+dialog .stats-head .dialog-close{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;line-height:1;background:var(--action-bg)}
+.dialog-close .ui-icon{width:18px;height:18px}
+@media(pointer:coarse){dialog .stats-head .dialog-close{width:44px;height:44px}:is(dialog,#planFilters) label:not(.profile-legend label):has(> input:is([type=checkbox],[type=radio])){min-height:32px}}

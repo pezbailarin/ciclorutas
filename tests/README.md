@@ -10,11 +10,11 @@ El código de producción conserva sus directorios y comportamiento por defecto.
 
 Una ejecución con errores devuelve un código distinto de cero. No publicar una versión hasta revisar los errores. No ejecutar restauraciones reales como parte de una prueba.
 
-Las pruebas de Python incluyen registro de eventos sin datos de rutas, reutilización e invalidación de la lectura FIT y arranque explícito e idempotente de las tareas auxiliares. Si tienes Node.js instalado, `node tests/test_frontend.cjs` comprueba las utilidades de formato, perfil y API pública de los módulos sin navegador. Esta prueba no forma parte del contenedor Python y no simula Leaflet ni el DOM.
+Las pruebas de Python incluyen registro de eventos sin datos de rutas, reutilización e invalidación de la lectura FIT y arranque explícito e idempotente de las tareas auxiliares. Con Node.js instalado, `node tests/test_frontend.cjs` comprueba las utilidades de formato, perfil y API pública de los módulos sin navegador. Esta prueba no forma parte del contenedor Python y no simula Leaflet ni el DOM.
 
 `test_comparisons.py` añade casos sintéticos de coincidencia geográfica, recorrido inverso, ausencia de datos y temporizador. `test_app.py` incluye las nuevas API y el aislamiento de la demo. Las pruebas JS incorporan el cursor de comparación.
 
-`test_records.py` añade 13 pruebas de intervalos, interpolación, pausas, huecos, datos ausentes y velocidad corroborada; `test_app.py` añade caché y visibilidad de la API. Si Node está instalado, ejecuta `node --test tests/test_frontend.cjs tests/test_history.cjs`. Verifica manualmente las cuatro pestañas y una tarjeta con todos los indicadores, en escritorio y móvil.
+`test_records.py` añade 13 pruebas de intervalos, interpolación, pausas, huecos, datos ausentes y velocidad corroborada; `test_app.py` añade caché y visibilidad de la API. Con Node.js instalado, ejecuta `node --test tests/test_frontend.cjs tests/test_history.cjs`. Verifica manualmente las cuatro pestañas y una tarjeta con todos los indicadores, en escritorio y móvil.
 
 Las pruebas incluyen `test_onelap.py`, un caso de respaldo de originales y exclusión de secretos, y casos de autorización de la integración. La conexión con el proveedor es simulada; comprobar una cuenta real y el resultado de la migración en el servidor.
 
@@ -53,4 +53,6 @@ Prueba de navegador opcional `python tests/verify_pwa_browser.py` con Playwright
 
 El preflight `python3 tests/check_docker_context.py` comprueba los archivos fuente de `COPY` y la lista explícita de inclusión de archivos raíz; `test.sh` lo ejecuta antes de construir. `test_docker_context.py` reproduce el caso de archivo excluido y de archivo ausente. Docker sigue validando los directorios y el contexto completo.
 
-`test_map_pinch.cjs` comprueba el zoom fraccionario de escritorio y la restauración de `zoomSnap`. `verify_planned_editor_browser.py` es una prueba opcional con Playwright/Chromium, DOM real y Leaflet, almacenamiento y API simulados: perfil, buscador, puntos de paso, deshacer/rehacer, favoritos y cierre del editor, en escritorio y móvil. No instala dependencias en el contenedor. Ejecuta `python tests/verify_planned_editor_browser.py` si dispones de Playwright y Chromium (o define `CHROMIUM_PATH`). El gesto físico de Safari y las consultas reales a los proveedores requieren comprobación en el dispositivo.
+`test_map_pinch.cjs` comprueba el zoom fraccionario de escritorio y la restauración de `zoomSnap`. `verify_planned_editor_browser.py` es una prueba opcional con Playwright/Chromium, DOM real y Leaflet, almacenamiento y API simulados: perfil, buscador, puntos de paso, deshacer/rehacer, favoritos y cierre del editor, en escritorio y móvil. No instala dependencias en el contenedor. Ejecutar `python tests/verify_planned_editor_browser.py` con Playwright y Chromium. Definir `CHROMIUM_PATH` cuando proceda. El gesto físico de Safari y las consultas reales a los proveedores requieren comprobación en el dispositivo.
+
+`python tests/verify_visual_browser.py`: comprueba formularios, checkboxes e iconos de cierre en Chromium, sin aceleración gráfica, en cinco resoluciones y ambos temas. Requiere Playwright y Jinja2 fuera del contenedor.

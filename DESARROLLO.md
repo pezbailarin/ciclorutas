@@ -52,7 +52,7 @@ Referencia del protocolo: https://github.com/pezbailarin/Ticwatch_analyzer (`ret
 
 ## Planificador
 
-`planned_routes.py` registra un blueprint independiente y tres tablas SQLite (fichas, originales BLOB con SHA-256, revisiones con geometría completa y simplificada). Las etiquetas se almacenan en JSON en la ficha. `planned_gpx.py` valida XML, conserva segmentos y calcula métricas. `planned-routes.js` y su CSS gestionan el catálogo; el mapa compartido incorpora una capa Canvas independiente. El original y la revisión inicial se guardan en una transacción. No se toca el inventario deportivo. Los endpoints de importación aceptan un archivo por petición; la interfaz procesa lotes secuencialmente. El editor, BRouter y envío remoto quedan pendientes.
+`planned_routes.py` registra un blueprint independiente y tres tablas SQLite (fichas, originales BLOB con SHA-256, revisiones con geometría completa y simplificada). Las etiquetas se almacenan en JSON en la ficha. `planned_gpx.py` valida XML, conserva segmentos y calcula métricas. `planned-routes.js` y su CSS gestionan el catálogo; el mapa compartido incorpora una capa Canvas independiente. El original y la revisión inicial se guardan en una transacción. No se toca el inventario deportivo. Los endpoints de importación aceptan un archivo por petición; la interfaz procesa lotes secuencialmente. El editor permite calcular tramos con BRouter y enviar recorridos a OnelapFit.
 
 ## Variantes de recorridos
 
@@ -67,7 +67,7 @@ Desde Planificador, Nueva ruta o Editar recorrido permite añadir puntos manualm
 
 - Modificar tramo intermedio: pulsa dos vértices del mismo segmento, añade hasta diez puntos de paso opcionales en orden de marcha y pulsa Calcular tramo. El exterior del intervalo queda intacto.
 - Conservar entre dos puntos: recorta ambos extremos, manteniendo los saltos de segmento.
-- Guardar punto de salida: escribe un nombre y pulsa el mapa. Se guarda inmediatamente en SQLite, independientemente de Guardar recorrido. En Salidas y unión de rutas puedes eliminarlo.
+- Guardar punto de salida: escribe un nombre y pulsa el mapa. Se guarda inmediatamente en SQLite, independientemente de Guardar recorrido. Eliminar desde Salidas y unión de rutas.
 - Ida y vuelta: selecciona una salida habitual y conecta ambos extremos del recorrido. Unir al final: selecciona otra ruta del catálogo y calcula la conexión entre ambas. La segunda ruta queda intacta.
 - Las operaciones geométricas avanzadas se deshacen en un único paso. Si falla un cálculo, no se aplica ningún cambio. BRouter recibe los extremos de cada tramo; puede ajustar los puntos a vías cercanas. Manual no usa la red.
 

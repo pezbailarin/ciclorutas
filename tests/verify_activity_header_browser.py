@@ -34,7 +34,7 @@ with sync_playwright() as p:
     page.evaluate('async()=>await Ciclorutas.Bikes.refresh()')
     page.add_script_tag(content='''
       const {el,$,uiIcon,Bikes,fmtDate,formatSimple,formatDistanceKm,formatSpeed,compactTime,ridingTime,api}=Ciclorutas;
-      let adding=false,selected='r1',drawVersion=1;
+      let adding=false,selected='r1',drawVersion=1;const demoPrefix='test.';
       const mobile={matches:false},map={invalidateSize(){}},showView=()=>{},setAdding=v=>{adding=v;};
       const list=[{id:'r1',name:'Al monolito por camí la Plana',bike_id:'a',start_time:'2026-11-08T07:41:00',total_distance:26200,total_timer_time:4680,total_elapsed_time:4800,total_ascent:33}];
       const load=async()=>true,status=()=>{},loadWeather=()=>{},askConfirm=async()=>false;
@@ -47,8 +47,8 @@ with sync_playwright() as p:
     picker=page.locator('.route-bike-trigger')
     expect(read).to_be_visible();expect(form).to_be_hidden()
     expect(page.locator('.activity-meta .detail-date')).to_have_text('08-11-2026, 07:41')
-    expect(page.locator('.route-actions button')).to_have_count(4)
-    assert page.locator('.route-actions button').evaluate_all('(nodes)=>nodes.map(n=>n.getAttribute("aria-label"))')==['Añadir POI','Comparar actividad','Exportar GPX','Eliminar ruta']
+    expect(page.locator('.route-actions button')).to_have_count(5)
+    assert page.locator('.route-actions button').evaluate_all('(nodes)=>nodes.map(n=>n.getAttribute("aria-label"))')==['Añadir POI','Comparar actividad','Exportar GPX','Crear recorrido planificado','Eliminar ruta']
     page.get_by_role('button',name='Comparar actividad').click()
     assert page.evaluate('calls.at(-1)')==['compare','r1']
     assert not page.locator('.annotation-box').evaluate('n=>n.open')

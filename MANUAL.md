@@ -10,7 +10,7 @@ Abre la dirección HTTPS privada de Ciclorutas (Tailscale Services o Tailscale S
 
 La aplicación instalada sigue necesitando conexión a tu servidor. No descarga recorridos, fotografías ni mapas para uso offline. Si falla el acceso al iniciar, aparece una pantalla de reintento una vez activado el Service Worker. Si la conexión se pierde durante el uso, las operaciones que necesiten el servidor no podrán completarse.
 
-Al detectar una actualización se ofrece **Actualizar** o **Más tarde**. Guarda tus cambios y termina las operaciones abiertas antes de actualizar. Si tienes otras ventanas de Ciclorutas abiertas, ciérralas primero. También puedes cerrar todas las ventanas y abrir de nuevo la aplicación. No es necesario reinstalarla.
+Al detectar una actualización se ofrece **Actualizar** o **Más tarde**. Guarda tus cambios y termina las operaciones abiertas antes de actualizar. Si tienes otras ventanas de Ciclorutas abiertas, ciérralas primero. Cerrar todas las ventanas y volver a abrir la aplicación también aplica la actualización. No es necesario reinstalarla.
 
 
 ## Explorar las rutas
@@ -31,7 +31,7 @@ Si otro dispositivo modifica un nombre, una anotación o una ficha planificada m
 
 Edita el título y la anotación de una ruta desde Detalles. El icono de nota de la tarjeta permite leer la anotación completa; el de cámara o chincheta indica fotografías o puntos de interés.
 
-Pulsa Añadir POI y elige un lugar en el mapa, o pulsa directamente sobre el trazado (mantén pulsado en el móvil). Escribe el nombre y la descripción, elige una categoría y añade una foto si quieres. El modo Automático selecciona Fotografía cuando hay una imagen y General en otro caso. Puedes utilizar las coordenadas de una foto que tenga ubicación registrada.
+Pulsa Añadir POI y elige un lugar en el mapa, o pulsa directamente sobre el trazado (mantén pulsado en el móvil). Escribe el nombre y la descripción, elige una categoría y añade una foto opcional. El modo Automático selecciona Fotografía cuando hay una imagen y General en otro caso. Puedes utilizar las coordenadas de una foto que tenga ubicación registrada.
 
 Para mover un punto existente, edítalo, pulsa Situar en mapa, arrástralo, pulsa Usar ubicación y guarda. Cancelar conserva la ubicación original. Los puntos de otras rutas pueden mostrarse desde Mapa → Capas adicionales. Las fotografías se pueden ampliar pulsando sobre ellas.
 
@@ -124,12 +124,14 @@ Los POI cercanos se agrupan también al seleccionar una ruta. Pulsa el grupo par
 
 ### Sistema
 
-Configuración → Sistema permite consultar espacio libre, cachés, fotografías y copias locales visibles. No certifica la integridad de las copias ni el estado de la copia externa. Antes de optimizar, se recomienda ejecutar backup.sh en el host. Analizar no modifica fotografías. Optimizar vuelve a analizar y genera una copia ZIP verificada de las imágenes afectadas en data/photo-optimization-backups antes de modificar ninguna; el manifiesto identifica tipo, identificador y SHA-256. Esta copia es independiente de las siete copias completas y no se elimina automáticamente. Para restauración ordinaria use restore.sh con la copia completa previa; el ZIP de fotos es una reserva adicional, no un archivo compatible con restore.sh. Para restaurar solamente esas fotos: `python3 restore_photo_backup.py data/photo-optimization-backups/fotos-....zip` simula la operación. Tras una copia completa y detener el contenedor, añade `--apply` y confirma. Solo se restauran imágenes que todavía coincidan con el resultado optimizado; no se recuperan POI eliminados ni se sobrescriben fotos editadas posteriormente. Las fotos demasiado grandes para decodificar de forma segura se omiten con una incidencia. Las imágenes JPEG que ya cumplen resolución y límite de 1 MiB no se recomprimen. Las modificaciones de POI son atómicas; las de bicicleta y avatar se comparan con el original antes de actualizar. El ahorro se refiere a bytes de imágenes, no a reducción inmediata del fichero SQLite ni a espacio neto mientras se conserva la copia previa.
+Configuración → Sistema muestra espacio libre, cachés, fotografías y copias locales. El diagnóstico no verifica la integridad de los respaldos ni de la copia externa.
 
+- **Analizar:** calcula el ahorro sin modificar fotografías.
+- **Optimizar:** crea un ZIP verificado en `data/photo-optimization-backups/` antes de modificar las imágenes. Conserva los JPEG que cumplen los límites y omite imágenes que no se pueden decodificar de forma segura.
+- **Cuenta demo:** mantener desactivada cuando no sea necesaria. Al desactivarla se invalidan sus sesiones.
+- **Copias:** muestra la última ejecución correcta de `backup.sh` y avisa al superar 36 horas.
 
-### Sistema
-
-El administrador puede habilitar o deshabilitar la demo desde Sistema. Por seguridad, se recomienda mantenerla desactivada cuando no sea necesaria. Al desactivarla se invalidan las sesiones demo existentes. El diagnóstico muestra la última copia correcta registrada por backup.sh y advierte si han transcurrido más de 36 horas. La primera copia correcta tras actualizar crea el registro.
+Ejecutar `backup.sh` antes de optimizar. La copia de fotografías es independiente de los siete respaldos completos y no se elimina automáticamente. Consultar [RESPALDOS.md](RESPALDOS.md) para restaurar las imágenes.
 
 ### Integraciones
 
@@ -213,4 +215,4 @@ Al guardar, duplicar con edición o importar, se intenta completar automáticame
 
 ### Reutilizar una actividad
 
-Pulsa el icono de mapa con lápiz «Crear recorrido planificado», junto a la papelera de la ficha. El editor recibe una copia del trazado y permite conservar la descripción y los POI manuales sin fotografías. El recorrido se incorpora al catálogo al guardar. Se permiten copias independientes aunque exista otra activa. Si coincide exactamente con el GPX generado de una ruta en la papelera, se sustituye la copia descartada al guardar correctamente; cancelar no cambia la papelera. Los huecos cortos de altitud se interpolan sin modificar el trazado; si quedan huecos, puedes usar «Completar elevaciones». Las anotaciones de actividad se conservan como borradores locales hasta guardar o cancelar.
+Pulsa el icono de mapa con lápiz «Crear recorrido planificado», junto a la papelera de la ficha. El editor recibe una copia del trazado y permite conservar la descripción y los POI manuales sin fotografías. El recorrido se incorpora al catálogo al guardar. Se permiten copias independientes aunque exista otra activa. Si coincide exactamente con el GPX generado de una ruta en la papelera, se sustituye la copia descartada al guardar correctamente; cancelar no cambia la papelera. Los huecos cortos de altitud se interpolan sin modificar el trazado; si quedan huecos, utiliza «Completar elevaciones». Las anotaciones de actividad se conservan como borradores locales hasta guardar o cancelar.

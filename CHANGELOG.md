@@ -1,3 +1,10 @@
+## 4.0.3.4 — Pulido visual y mantenimiento
+
+- Ajustes de formularios, checkboxes, contraste de campos y botones de diálogo.
+- Iconos SVG de cierre y pantalla de acceso compacta.
+- Limpieza selectiva de reglas CSS redundantes y revisión de documentación.
+- Pruebas de presentación en escritorio y móvil.
+
 ## 4.0.3.3 — Optimización selectiva
 
 - Validación HTTP condicional de los catálogos de actividades, POI y recorridos planificados, sin guardar datos privados en caché persistente.
