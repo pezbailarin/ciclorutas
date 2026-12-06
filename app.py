@@ -32,7 +32,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '4.2.0'
+VERSION = '4.2.1'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -158,6 +158,8 @@ DATA = DEMO_ROOT / 'data' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_DATA
 FIT = DEMO_ROOT / 'fits' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_FIT_DIR', str(DATA/'fits')))
 HISTORY = DEMO_ROOT / 'history' if DEMO_ROOT else Path(os.environ.get('CICLORUTAS_HISTORY_DIR', str(DATA/'history')))
 BACKGROUND_ENABLED = not DEMO_ROOT and os.environ.get('CICLORUTAS_BACKGROUND', '1') != '0'
+# Capture the initial state before any application tables or directories are created.
+FRESH_INSTALL = not DATA.exists() or not any(DATA.iterdir())
 DATA.mkdir(exist_ok=True)
 FIT.mkdir(exist_ok=True)
 HISTORY.mkdir(exist_ok=True)
@@ -2007,7 +2009,7 @@ if DEMO_ROOT:
 
 if not DEMO_ROOT:
     from security import install
-    install(app, DATA, VERSION)
+    install(app, DATA, VERSION, fresh=FRESH_INSTALL)
     from system_service import SystemService
     system_service=SystemService(DATA,db,photo_lock,VERSION,app.logger)
 

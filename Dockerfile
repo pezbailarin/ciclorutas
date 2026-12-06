@@ -9,7 +9,7 @@ COPY fetch_maplibre.py .
 RUN python fetch_maplibre.py
 COPY export_service.py planned_elevation.py geocoder.py planner_exploration.py brouter_client.py planned_routes.py planned_gpx.py onelap_client.py onelap_service.py activity_storage.py LICENSE-onelap.txt app.py performance.py records.py comparisons.py duplicates.py bikes.py fit_data.py activity_xml.py gunicorn_conf.py limits.py photo_service.py system_service.py immich_config.py mobvoi_probe.py mobvoi_config.py mobvoi_service.py security.py .
 COPY demo_assets demo_assets
-RUN python demo_assets/fetch_photos.py
+RUN test -s demo_assets/gravel-espana.fit && test -s demo_assets/carretera-usa.fit && test -s demo_assets/garmin-edge1050.fit && test -s demo_assets/etxalar.gpx && python demo_assets/fetch_photos.py
 COPY templates templates
 COPY static static
 USER 1000:1000

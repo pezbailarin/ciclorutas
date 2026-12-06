@@ -1,5 +1,6 @@
 """Authentication and isolated, disposable demo instances."""
 import os, secrets, time, threading, tempfile, importlib.util, sys, sqlite3, json, datetime, math, hashlib, io
+import ipaddress
 from contextlib import closing
 from pathlib import Path
 from flask import request, session, redirect, render_template, jsonify, Response, abort
@@ -16,17 +17,46 @@ def private_file(path, generate):
     return value
 
 
-def install(app, data, version):
+def host_peer(address):
+    """The host reaches the published port via loopback or the Docker gateway.
+
+    This is a supplementary check, not a substitute for loopback publication.
+    Never infer a local peer from proxy headers.
+    """
+    try:
+        peer = ipaddress.ip_address(address or '')
+        if peer.is_loopback:
+            return True
+        for line in Path('/proc/net/route').read_text().splitlines()[1:]:
+            fields = line.split()
+            if fields[1] == '00000000' and int(fields[3], 16) & 2:
+                gateway = ipaddress.IPv4Address(bytes.fromhex(fields[2])[::-1])
+                if peer == gateway:
+                    return True
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
+def install(app, data, version, fresh=None):
+    if fresh is None:
+        fresh = not any(data.iterdir())
     app.secret_key = private_file(data / '.session-key', lambda: secrets.token_hex(32))
     bootstrap = data / '.admin-password'
     password_hash = os.environ.get('CICLORUTAS_ADMIN_PASSWORD_HASH')
     app.config.update(SESSION_COOKIE_NAME="ciclorutas_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.environ.get('CICLORUTAS_SECURE_COOKIE','0')=='1', PERMANENT_SESSION_LIFETIME=3600*12)
-    # Store only a password hash, never the cleartext password. The original
-    # environment/file credential remains the bootstrap until a change is saved.
+    # Web setup is enabled only with the explicit loopback port binding.
+    # Existing bootstrap files and configured hashes keep their precedence.
+    local_binding = (os.environ.get('CICLORUTAS_BIND') == '127.0.0.1'
+                     and not app.config['SESSION_COOKIE_SECURE'])
     def settings_db():
         return sqlite3.connect(data / 'map.sqlite', timeout=15)
     with closing(settings_db()) as conn, conn:
         conn.execute('CREATE TABLE IF NOT EXISTS user_settings (key TEXT PRIMARY KEY, value BLOB NOT NULL)')
+        if fresh:
+            conn.execute("INSERT OR IGNORE INTO user_settings VALUES ('demo_enabled','1')")
+            if not password_hash and not bootstrap.exists():
+                conn.execute("INSERT OR IGNORE INTO user_settings VALUES ('setup_pending','1')")
     def get_setting(key, default=None):
         with closing(settings_db()) as conn:
             row=conn.execute('SELECT value FROM user_settings WHERE key=?',(key,)).fetchone()
@@ -39,9 +69,25 @@ def install(app, data, version):
         except OSError: app.logger.warning('No se pudo eliminar la contraseña inicial; revisa permisos de data')
     if get_setting('password_hash') or password_hash:
         cleanup_bootstrap()
+        with closing(settings_db()) as conn, conn:
+            conn.execute("DELETE FROM user_settings WHERE key='setup_pending'")
+    elif get_setting('setup_pending') == '1' and not bootstrap.exists():
+        # Preserve the pending state across restarts without a plaintext password.
+        pass
     else:
         password_hash = generate_password_hash(private_file(bootstrap, lambda: secrets.token_urlsafe(24)))
-    def current_hash(): return get_setting('password_hash',password_hash)
+        with closing(settings_db()) as conn, conn:
+            conn.execute("DELETE FROM user_settings WHERE key='setup_pending'")
+    def current_hash(): return get_setting('password_hash',password_hash) or ''
+    def setup_pending(): return get_setting('setup_pending') == '1' and not current_hash()
+    def setup_local():
+        if not local_binding or request.host.lower() not in ('localhost:8097','127.0.0.1:8097'):
+            return False
+        if any(name.lower() == 'forwarded' or name.lower().startswith('x-forwarded-') or name.lower() == 'x-real-ip' for name in request.headers.keys()):
+            return False
+        if request.headers.get('Origin') not in (None, 'http://' + request.host):
+            return False
+        return host_peer(request.remote_addr)
     def demo_enabled(): return get_setting('demo_enabled','0') == '1'
     def demo_revision(): return get_setting('demo_revision','')
     def password_revision(): return hashlib.sha256(current_hash().encode()).hexdigest()
@@ -52,7 +98,11 @@ def install(app, data, version):
         return session['csrf']
 
     @app.context_processor
-    def context(): return {'csrf_token': csrf(), 'demo_mode': session.get('role')=='demo', 'demo_enabled': demo_enabled()}
+    def context():
+        pending = setup_pending()
+        return {'csrf_token': csrf(), 'demo_mode': session.get('role')=='demo',
+                'demo_enabled': demo_enabled(), 'setup_pending': pending,
+                'setup_mode': pending and setup_local()}
 
     def valid_csrf():
         token = request.headers.get('X-CSRF-Token') or request.form.get('csrf_token','')
@@ -81,6 +131,32 @@ def install(app, data, version):
                     for key in list(demos): discard(key)
             return jsonify(enabled=demo_enabled(),active=len(demos),limit=2,idle_minutes=30)
 
+    @app.post('/setup')
+    def initial_setup():
+        if not setup_pending():
+            return render_template('login.html',error='La configuración inicial ya está completada.',version=version),409
+        if not setup_local():
+            return render_template('login.html',error='La configuración inicial requiere acceso local.',version=version),403
+        if not valid_csrf():
+            return render_template('login.html',error='El formulario ha caducado. Recarga la página.',version=version),403
+        password=request.form.get('password',''); repeat=request.form.get('repeat','')
+        if not 8 <= len(password) <= 1024 or password != repeat:
+            return render_template('login.html',error='La contraseña debe tener entre 8 y 1024 caracteres y coincidir con la repetición.',version=version),400
+        with lock:
+            # SQLite also serializes the one-time claim across processes.
+            with closing(settings_db()) as conn, conn:
+                conn.execute('BEGIN IMMEDIATE')
+                pending=conn.execute("SELECT value FROM user_settings WHERE key='setup_pending'").fetchone()
+                saved=conn.execute("SELECT value FROM user_settings WHERE key='password_hash'").fetchone()
+                if pending != ('1',) or saved or password_hash:
+                    return render_template('login.html',error='La configuración inicial ya está completada.',version=version),409
+                conn.execute("INSERT INTO user_settings VALUES ('password_hash',?)", (generate_password_hash(password),))
+                conn.execute("DELETE FROM user_settings WHERE key='setup_pending'")
+            cleanup_bootstrap()
+            discard(session.get('demo_id')); session.clear(); session.permanent=True; session['role']='admin'
+            session['password_revision']=password_revision(); csrf()
+        return redirect('/',303)
+
     @app.route('/login', methods=['GET','POST'])
     def login():
         error = ''
@@ -99,12 +175,20 @@ def install(app, data, version):
                 if count>=10: return render_template('login.html',error='Demasiados intentos. Prueba en cinco minutos.',version=version),429
                 if len(attempts)>=2048 and ip not in attempts: return 'Demasiados intentos',429
                 attempts[ip]=(start,count+1)
-                role = 'demo' if demo_enabled() and user=='demo' and password=='demo' else ('admin' if user=='admin' and len(password)<=1024 and check_password_hash(current_hash(),password) else None)
+                role = 'demo' if demo_enabled() and user=='demo' and password=='demo' else ('admin' if user=='admin' and len(password)<=1024 and current_hash() and check_password_hash(current_hash(),password) else None)
                 if role:
                     expire_demos()
                     if role=='demo' and len(demos)>=2 and session.get('demo_id') not in demos:
                         return render_template('login.html',error='Demostración ocupada. Inténtalo más tarde.',version=version),503
-                    if role=='admin': attempts.pop(ip,None)
+                    if role=='admin':
+                        attempts.pop(ip,None)
+                        # Promote legacy bootstrap credentials only after successful
+                        # authentication; retain the exact password and remove plaintext.
+                        if bootstrap.is_file() and not get_setting('password_hash') and not os.environ.get('CICLORUTAS_ADMIN_PASSWORD_HASH'):
+                            with closing(settings_db()) as conn, conn:
+                                conn.execute('BEGIN IMMEDIATE')
+                                conn.execute("INSERT OR IGNORE INTO user_settings VALUES ('password_hash',?)", (current_hash(),))
+                            cleanup_bootstrap()
                     discard(session.get('demo_id')); session.clear(); session.permanent=True; session['role']=role; csrf()
                     if role=='demo':
                         session['demo_id']=secrets.token_urlsafe(24); session['demo_revision']=demo_revision()
@@ -143,12 +227,12 @@ def install(app, data, version):
 
     @app.before_request
     def guard():
-        if request.endpoint in ('static','health','login','logout','pwa_manifest','pwa_worker'): return
+        if request.endpoint in ('static','health','login','logout','initial_setup','pwa_manifest','pwa_worker'): return
         if app.testing and app.config.get('TEST_AUTH_BYPASS'): return
         if session.get('role') not in ('admin','demo'):
             if request.path.startswith(('/api/','/photos/')): return jsonify(error='Inicia sesión'),401
             return redirect('/login')
-        if session.get('role')=='admin' and get_setting('password_hash') and session.get('password_revision')!=password_revision():
+        if session.get('role')=='admin' and (not current_hash() or (get_setting('password_hash') and session.get('password_revision')!=password_revision())):
             session.clear()
             if request.path.startswith('/api/'): return jsonify(error='Inicia sesión de nuevo'),401
             return redirect('/login')
@@ -261,7 +345,7 @@ def install(app, data, version):
         body=request.get_json(silent=True)
         if not isinstance(body,dict): return jsonify(error='Datos inválidos'),400
         old,new,repeat=(body.get(k) for k in ('current','new','repeat'))
-        if not all(isinstance(v,str) and len(v)<=1024 for v in (old,new,repeat)) or len(new)<10 or new!=repeat: return jsonify(error='La nueva contraseña debe tener al menos 10 caracteres y coincidir con la repetición'),400
+        if not all(isinstance(v,str) and len(v)<=1024 for v in (old,new,repeat)) or len(new)<8 or new!=repeat: return jsonify(error='La nueva contraseña debe tener al menos 8 caracteres y coincidir con la repetición'),400
         with lock:
             if not check_password_hash(current_hash(),old): return jsonify(error='Contraseña actual incorrecta'),403
             put_setting('password_hash',generate_password_hash(new));session['password_revision']=password_revision();cleanup_bootstrap()

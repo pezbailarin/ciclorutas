@@ -1,3 +1,11 @@
+## 4.2.1 — Instalación y primer acceso
+
+- Configuración inicial local de la contraseña de administrador, con un mínimo de 8 caracteres; el asistente no reaparece tras completarse.
+- Conservación de credenciales existentes y eliminación del aviso de contraseña inicial en instalaciones anteriores.
+- Demo habilitada en instalaciones nuevas y recomendación de desactivarla.
+- Distribución de FIT públicos y comprobación de archivos de ejemplo.
+- Descripciones del menú principal y aclaración de Duplicados.
+
 ## 4.2.0 — Exportación y portabilidad de datos
 
 - Exportación GPX y CSV por catálogo, filtros o selección manual.

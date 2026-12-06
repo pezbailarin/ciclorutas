@@ -62,7 +62,7 @@ Las rutas del Planificador no se contabilizan en las estadísticas de las activi
 
 ### Requisitos
 
-Un equipo Linux con Docker, Docker Compose y Python 3 para las herramientas de mantenimiento. Se necesita conexión a Internet para la instalación y los servicios externos. Una Raspberry Pi es suficiente.
+Un equipo Linux con Git, Docker, Docker Compose y Python 3 para las herramientas de mantenimiento. Se necesita conexión a Internet para la instalación y los servicios externos. Una Raspberry Pi es suficiente.
 
 ### Puesta en marcha
 
@@ -83,11 +83,17 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Abre `http://IP-DEL-SERVIDOR:8097` desde tu red local. El usuario inicial es `admin` y la contraseña se genera automáticamente:
+### Primer acceso
+
+Abre `http://localhost:8097` en el servidor y establece la contraseña de `admin` (mínimo 8 caracteres). La publicación inicial del puerto se limita a localhost mediante `.env`.
+
+Para un servidor remoto, abre un túnel desde el equipo cliente:
 
 ```sh
-cat data/.admin-password
+ssh -L 8097:127.0.0.1:8097 usuario@servidor
 ```
+
+Accede a `http://localhost:8097` desde el cliente. Completa el primer acceso antes de configurar proxies o HTTPS. Las instalaciones existentes conservan sus credenciales. La configuración inicial no se habilita mediante accesos remotos directos.
 
 ### Acceso seguro mediante HTTPS
 
@@ -105,7 +111,7 @@ No publiques directamente el puerto HTTP en Internet. Utiliza HTTPS antes de int
 
 Configuración permite vincular OnelapFit, Immich y Mobvoi, ajustar la sincronización y editar el perfil. La importación manual está disponible desde Actividades.
 
-La cuenta de demostración es opcional, está desactivada por defecto y utiliza datos aislados de los del administrador. Mantener desactivada la cuenta demo cuando no sea necesaria.
+Las instalaciones nuevas habilitan `demo / demo`, con datos aislados y temporales. Desactiva la cuenta de demostración desde Configuración → Sistema cuando no sea necesaria.
 
 ## Documentación
 

@@ -1,5 +1,9 @@
 # Manual de uso
 
+## Primer acceso
+
+En una instalación nueva, abre `http://localhost:8097` desde el servidor o mediante un túnel SSH. Elige la contraseña de `admin` (mínimo 8 caracteres). La configuración inicial solo se realiza una vez. La cuenta `demo / demo` permite probar la aplicación con datos temporales. Desactívala desde Configuración → Sistema cuando no sea necesaria.
+
 ## Instalar Ciclorutas como aplicación
 
 Abre la dirección HTTPS privada de Ciclorutas (Tailscale Services o Tailscale Serve) con Tailscale conectado. No uses la dirección HTTP de la red local para instalarla.

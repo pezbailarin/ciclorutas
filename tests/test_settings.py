@@ -16,7 +16,7 @@ class SettingsTests(unittest.TestCase):
         self.app.template_folder=str(Path(__import__('security').__file__).parent/'templates')
         self.app.testing=True
         self.app.add_url_rule('/', 'index',lambda:'ok')
-        with patch.dict(os.environ,{'CICLORUTAS_ADMIN_PASSWORD_HASH':generate_password_hash('initial-password')}): install(self.app,self.data,'test')
+        with patch.dict(os.environ,{'CICLORUTAS_ADMIN_PASSWORD_HASH':generate_password_hash('initial-password')}): install(self.app,self.data,'test',fresh=False)
         self.c=self.app.test_client()
     def token(self,c=None):
         with (c or self.c).session_transaction() as s:return s['csrf']
