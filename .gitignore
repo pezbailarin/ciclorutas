@@ -46,3 +46,8 @@ MOBVOI_KEY
 .immich-key
 .onelap-key
 .mobvoi-key
+
+# Archivos FIT públicos de demostración y pruebas
+!demo_assets/carretera-usa.fit
+!demo_assets/gravel-espana.fit
+!demo_assets/garmin-edge1050.fit
