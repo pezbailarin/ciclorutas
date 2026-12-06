@@ -25,3 +25,9 @@ const audit=[{id:'a',start_time:'2026-12-01T10:00:00',total_distance:12000,total
 const canonical=S.validRows(audit);assert.equal(canonical.length,2);assert.equal(S.summary(canonical).dist.v,20000);assert.equal(V.bikeGroups(canonical).reduce((a,g)=>a+g.summary.dist.v,0),20000);assert.equal([...V.daily(canonical).values()].flat().length,2);
 require('../static/js/goals.js');const G=globalThis.Ciclorutas.Goals;assert.equal(G.calculate(audit,'month','distance',100,new Date(2026,11,2,12)).actual,20);
 console.log('Auditoría cruzada: objetivos, calendario, bicicletas y resumen: OK');
+assert.equal(S.partialBin('2026-12-01','month',{a:new Date(2026,11,1),b:new Date(2026,11,7)},new Date(2026,11,6)),true);
+assert.equal(S.partialBin('2026-11-01','month',{a:new Date(2026,10,1),b:new Date(2026,11,7)},new Date(2026,11,6)),false);
+assert.equal(S.shortPeriod('2026-01-05','week'),'05-01-2026');
+assert.equal(S.time(125),'02:05');
+assert.equal(S.time(3600),'01:00:00');
+console.log('Periodos parciales y formatos: OK');

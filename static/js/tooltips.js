@@ -89,6 +89,7 @@
       document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))scheduleButtonTooltip(tooltipTarget(e.target));});
       document.addEventListener('focusout',hideButtonTooltip);
       document.addEventListener('pointerdown',hideButtonTooltip,true);
+      document.addEventListener('click',e=>{const target=tooltipTarget(e.target);if(!target?.classList.contains('stats-zone-label'))return;if(tooltipShown===target){hideButtonTooltip();return;}hideButtonTooltip();tooltipButton=target;showButtonTooltip(target);});
       document.addEventListener('scroll',hideButtonTooltip,{passive:true,capture:true});
       document.addEventListener('keydown',e=>{if(e.key==='Escape')hideButtonTooltip();});
       window.addEventListener('resize',hideButtonTooltip);

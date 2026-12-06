@@ -28,6 +28,11 @@ with sync_playwright() as p:
  page.add_script_tag(path=str(root/'static/js/settings.js'))
  page.evaluate("document.getElementById('settingsDialog').showModal()")
  assert not page.locator('#passwordFields').is_visible()
+ page.locator('#avatarButton').click()
+ assert page.locator('#avatarChange').is_visible()
+ assert not page.locator('#avatarRemove').is_visible()
+ page.locator('#avatarButton').click()
+ assert not page.locator('#avatarMenu').is_visible()
  assert page.locator('#passwordToggle').is_visible()
  assert page.locator('#personalForm label').first.evaluate('(e)=>getComputedStyle(e).marginTop')=='0px'
  page.locator('#passwordToggle').click()

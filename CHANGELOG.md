@@ -1,3 +1,38 @@
+## 4.2.0 — Exportación y portabilidad de datos
+
+- Exportación GPX y CSV por catálogo, filtros o selección manual.
+- Exportación GPX de rutas actuales y originales.
+- Extensiones GPX para datos deportivos y metadatos.
+- Progreso, cancelación y descarga de exportaciones.
+- Calendario con anillos de color.
+
+## 4.1.3 — Distribución y alineación de estadísticas
+
+- Mapa de calor: distribución por salidas, distancia, tiempo activo o desnivel, con selección recordada.
+- Rendimiento: porcentajes y magnitudes en columnas independientes con cifras tabulares.
+
+## 4.1.2 — Ajustes de interfaz y mapa de calor
+
+- Menú de fotografía en el avatar.
+- Validación de desplegables de Estadísticas y agrupación mensual por defecto.
+- Control de POI, acceso a Estadísticas y resumen con distribución por bicicleta en el mapa de calor.
+
+## 4.1.1 — Correcciones de estadísticas
+
+- Rendimiento: las zonas de frecuencia cardíaca muestran etiquetas compactas (< Z1, Z1… Z5 y > Z5), con la explicación completa accesible al pasar o pulsar.
+- Bicicletas: la tabla comparativa conserva el ancho natural de sus columnas, evita partir encabezados y mantiene el desplazamiento horizontal con la primera columna fija.
+- Ajuste fino del espaciado de filas en Rendimiento y de la presentación móvil de la comparativa.
+
+## 4.1.0 — Rediseño integral de Estadísticas
+
+- Cabecera y navegación fijas, filtros comunes plegables y presentación adaptada a móvil.
+- Resumen con indicadores principales, columnas comparativas, evolución acumulada y objetivos compactos.
+- Bicicletas: distribución en anillo, comparativa ordenable con fotografías y evolución apilada.
+- Rendimiento: carga conjunta de resultados, progreso estable y reutilización de análisis por revisión de actividad. Contraste de cadencia con y sin ceros.
+- Récords compactos, evolución con media y detalle por intervalo, calendario y clasificaciones adaptados.
+- Se conservan las fórmulas estadísticas, los datos originales y las funciones de consulta.
+- Pruebas de regresión de estadísticas, caché y presentación sin aceleración gráfica.
+
 ## 4.0.3.4 — Pulido visual y mantenimiento
 
 - Ajustes de formularios, checkboxes, contraste de campos y botones de diálogo.

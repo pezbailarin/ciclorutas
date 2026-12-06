@@ -1,6 +1,7 @@
 """Read GPX/TCX without inventing missing sensor or time values."""
 import datetime as dt
 import math
+import export_service
 import xml.etree.ElementTree as ET
 from limits import MAX_ACTIVITY_BYTES, MAX_ACTIVITY_MESSAGES
 
@@ -108,6 +109,8 @@ def read_xml(path):
         ds=[r.get('recorded_distance') for r in gps]
         if ds and all(v is not None and v>=0 for v in ds) and all(a<=b for a,b in zip(ds,ds[1:])) and ds[-1]>ds[0]:
             for r in gps: r['distance']=r['recorded_distance']
+    portable=export_service.import_messages(root)
+    if portable is not None: return portable
     summary['recorded_fields']=summary_recorded
     for r in rows: r.pop('recorded_distance',None)
     return tuple([('record',r) for r in rows]+[('session',summary)])

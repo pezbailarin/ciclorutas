@@ -71,6 +71,16 @@ class AppTests(unittest.TestCase):
     def listing(self,trash=False):
         return self.client.get('/api/routes'+('?trash=1' if trash else '')).get_json()
 
+    def test_statistics_revision_tracks_source_not_metadata(self):
+        first=self.listing()[0]['statistics_revision']
+        self.assertEqual(self.listing()[0]['statistics_revision'],first)
+        self.assertEqual(self.client.put(self.url+'/name',json={'name':'Cambio'}).status_code,200)
+        self.assertEqual(self.listing()[0]['statistics_revision'],first)
+        make_fit(self.path, distance=2000)
+        os.utime(self.path, ns=(self.path.stat().st_atime_ns,self.path.stat().st_mtime_ns+1000000000))
+        self.assertNotEqual(self.listing()[0]['statistics_revision'],first)
+        self.assertEqual(self.client.get(self.url).status_code,200)
+
     def test_catalogue_conditional_requests(self):
         for url in ('/api/routes', '/api/poi', '/api/planned-routes'):
             with self.subTest(url=url):
@@ -112,7 +122,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get(url+'/original').data,GPX)
         self.assertEqual(self.client.put(url,json={'name':'Editada','favorite':True,'tags':['Costa']}).status_code,200)
         detail=self.client.get(url).get_json();self.assertEqual(detail['name'],'Editada');self.assertEqual(detail['modality'],'Gravel');self.assertEqual(detail['revision'],1)
-        self.assertEqual(self.client.get(url+'/original').data,GPX);self.assertEqual(self.client.get(url+'/gpx').data,GPX)
+        self.assertEqual(self.client.get(url+'/original').data,GPX);self.assertIn(b'Editada',self.client.get(url+'/gpx').data)
         changed=[[[40,0,20],[40.002,0,25]]]
         self.assertEqual(self.client.put(url+'/geometry',json={'revision':1,'segments':changed}).status_code,200)
         self.assertIn(b'Editada',self.client.get(url+'/gpx').data);self.assertEqual(self.client.get(url+'/original').data,GPX)

@@ -34,3 +34,5 @@ assert.equal(H.lines([[a,a],[],[null]],12).activities,0);
 line=H.lines([[a,c]],12,30);assert.ok(line.segments<=30);assert.ok(line.size>12);
 assert.equal(H.lineResolution(19),12);assert.ok(H.lineWeight(19)>H.lineWeight(11));
 console.log('Mapa de calor continuo: geometría, proximidad, deduplicación, huecos y presupuesto OK');
+
+assert.equal(H.hasLine([]),false);assert.equal(H.hasLine([a,a]),false);assert.equal(H.hasLine([a,null,b]),false);assert.equal(H.hasLine([a,b]),true);

@@ -74,7 +74,11 @@ En Detalles, pulsa el nombre de la actividad o su lápiz para editarlo. Guardar 
 
 ## Estadísticas y récords
 
-El botón de estadísticas abre una vista a pantalla completa con cuatro pestañas: Resumen (las estadísticas anteriores), Récords, Evolución y Clasificaciones. Las nuevas vistas permiten filtrar por bicicleta, periodo, distancia mínima y desnivel máximo. En Récords, el mínimo para velocidad media es de 10 km por defecto y se puede modificar.
+Estadísticas contiene siete pestañas: Resumen, Calendario, Bicicletas, Rendimiento, Récords, Evolución y Clasificaciones. Los filtros comunes afectan a todas ellas, salvo a los objetivos personales. En móvil se muestran plegados. El mapa de calor utiliza estos mismos filtros.
+
+En Resumen, pulsa una columna o un punto de la gráfica acumulada para consultar el valor y las actividades del intervalo. En Bicicletas, pulsa la leyenda o un intervalo de la evolución; ordena la comparativa pulsando sus encabezados. En Calendario, selecciona un día. En Evolución, pulsa un punto o abre el detalle por intervalo. La línea discontinua representa la media del periodo; los puntos huecos indican periodos parciales.
+
+Rendimiento muestra los resultados al terminar el análisis y reutiliza los ya calculados. La información de cadencia distingue la media de muestras con y sin ceros de la media de resúmenes de actividad. En Récords, el mínimo para velocidad media es de 10 km por defecto y se puede modificar.
 
 Los récords de distancia dentro de una salida se buscan en todos los intervalos consecutivos, no solo desde la salida. Se calculan con los puntos GPS originales y límites interpolados; los huecos no verificables se excluyen. Tiempo activo requiere eventos del temporizador FIT; para otras actividades se puede consultar el tiempo total cuando hay marcas temporales válidas. Las pausas verificadas se incluyen en el total y se excluyen del activo. La velocidad máxima corroborada usa el menor valor de pares contiguos compatibles de velocidad registrada, con límite de 100 km/h. Un dato no disponible no equivale a cero.
 
@@ -99,13 +103,13 @@ Abre el menú de Ciclorutas → Configuración. Introduce tu cuenta y contraseñ
 
 En Estadísticas > Resumen, pulsa Configurar objetivos. Puedes fijar distancia (km), tiempo activo (horas decimales), número de salidas y desnivel positivo (m) para cada semana, mes y año. Deja en blanco los que no quieras usar. Se repiten en cada periodo natural; la semana comienza el lunes. Se guardan con los ajustes de la cuenta y se incluyen en el respaldo de SQLite. En demo solo duran la sesión.
 
-Los objetivos son globales e independientes de los filtros del Resumen. Se utilizan los resúmenes de las actividades visibles, sin papelera ni fuentes secundarias fusionadas. La marca vertical representa el ritmo esperado según los días naturales transcurridos, incluyendo hoy. La previsión extrapola linealmente ese ritmo. Si faltan datos de alguna salida, el progreso conocido es un mínimo y no se extrapola; si ya se supera el objetivo, se muestra cumplido.
+Los objetivos son globales e independientes de los filtros del Resumen. Se utilizan los resúmenes de las actividades visibles, sin papelera ni fuentes secundarias fusionadas. La marca vertical representa el ritmo esperado según los días naturales transcurridos, incluyendo hoy. Si faltan datos de alguna salida, el progreso conocido es un mínimo. Los objetivos superados muestran el porcentaje y la cantidad por encima de la meta.
 
 ### Mapa de calor continuo
 
 Activa el icono del mapa de calor. Los colores siguen la geometría GPS simplificada de las actividades, no se muestran cuadrados. El azul indica menor frecuencia y el rojo mayor frecuencia relativa. Cada actividad cuenta una sola vez por zona de paso; la proximidad se estima mediante un índice espacial adaptativo, por lo que vías paralelas cercanas pueden compartir frecuencia. El grosor cambia con el zoom. Ajusta la opacidad del conjunto entre 10 y 100 %. Se conserva en el navegador, separada para la demo. El perfil de altura se oculta temporalmente mientras se muestra el calor.
 
-Por defecto se usan los filtros del listado, incluida la búsqueda. Para aplicar exactamente los filtros comunes de Estadísticas (bicicleta, periodo, distancia mínima y desnivel máximo), utiliza «Ver mapa de calor con estos filtros» dentro de Estadísticas o activa «Usar filtros de Estadísticas» en la leyenda. En ese modo el listado conserva sus propios filtros. Desmarca la opción para volver al ámbito del listado. Los POI se ajustan al ámbito del mapa. Selecciona una actividad desde el listado para regresar al detalle.
+Por defecto se usan los filtros del listado, incluida la búsqueda. Para aplicar exactamente los filtros comunes de Estadísticas (bicicleta, periodo, distancia mínima y desnivel máximo), utiliza «Mapa de calor» dentro de Estadísticas o activa «Usar filtros de Estadísticas» en la leyenda. En ese modo el listado conserva sus propios filtros. Desmarca la opción para volver al ámbito del listado. Los POI se ajustan al ámbito del mapa. Selecciona una actividad desde el listado para regresar al detalle.
 
 Se reutiliza la caché de geometría existente. Los cambios de zoom y opacidad son locales, sin releer archivos ni solicitar de nuevo los recorridos.
 
@@ -216,3 +220,9 @@ Al guardar, duplicar con edición o importar, se intenta completar automáticame
 ### Reutilizar una actividad
 
 Pulsa el icono de mapa con lápiz «Crear recorrido planificado», junto a la papelera de la ficha. El editor recibe una copia del trazado y permite conservar la descripción y los POI manuales sin fotografías. El recorrido se incorpora al catálogo al guardar. Se permiten copias independientes aunque exista otra activa. Si coincide exactamente con el GPX generado de una ruta en la papelera, se sustituye la copia descartada al guardar correctamente; cancelar no cambia la papelera. Los huecos cortos de altitud se interpolan sin modificar el trazado; si quedan huecos, utiliza «Completar elevaciones». Las anotaciones de actividad se conservan como borradores locales hasta guardar o cancelar.
+
+## Exportación
+
+En el menú principal, Exportar catálogo permite seleccionar todas las entradas, las filtradas o una selección manual. Las actividades se exportan en GPX o CSV; las rutas, en GPX actual u original. Los GPX múltiples se agrupan en ZIP. Las exportaciones caducan tras una hora. La demo conserva las descargas individuales.
+
+GPX conserva el trazado y las lecturas mediante extensiones Garmin y Ciclorutas. Otras aplicaciones pueden ignorar estas extensiones. CSV utiliza metros, segundos y metros por segundo, separador de punto y coma y coma decimal. Los archivos originales de actividades permanecen en las copias de seguridad.

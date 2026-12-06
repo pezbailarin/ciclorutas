@@ -109,3 +109,7 @@ El buscador del editor utiliza `geocoder.py` y el endpoint autenticado `/api/pla
 ### Sincronización de catálogos
 
 Los listados de actividades, POI y recorridos planificados admiten validadores HTTP ETag débiles sobre el JSON real. El cliente conserva el validador junto a la instantánea en memoria y solicita una respuesta 304 cuando sigue siendo válida. Las ediciones locales invalidan la comparación; la actualización manual sigue solicitando el listado completo. No se usa almacenamiento persistente para datos privados. El servidor sigue preparando el catálogo para verificar su contenido.
+
+## Portabilidad GPX
+
+El espacio de nombres `https://github.com/pezbailarin/ciclorutas/gpx/1` contiene `summary` y `metadata` (JSON), `record` (índice y campos del registro), `message` (índice, tipo y campos de mensajes sin coordenadas), y `category` en POI. Las fechas utilizan ISO 8601. Los registros mantienen unidades internas FIT; las posiciones son semicircunferencias. No se exportan fotografías.

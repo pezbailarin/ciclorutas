@@ -32,7 +32,7 @@ from PIL import Image
 from limits import MAX_ACTIVITY_BYTES, MAX_IMAGE_PIXELS, MAX_UPLOAD_IMAGE_BYTES
 from photo_service import jpeg, atomic_write
 
-VERSION = '4.0.3.4'
+VERSION = '4.2.0'
 DEMO_ROOT = globals().get('DEMO_ROOT')
 POI_TYPES = {'general':'General','photo':'Fotografía','water':'Fuente','monument':'Monumento','viewpoint':'Mirador','danger':'Peligro','crossing':'Indicaciones','food':'Avituallamiento','interest':'Lugar de interés'}
 POI_SYMBOLS = {'general':'Waypoint','photo':'Camera','water':'Drinking Water','monument':'Building','viewpoint':'Scenic Area','danger':'Danger Area','crossing':'Crossing','food':'Food','interest':'Flag'}
@@ -469,7 +469,7 @@ def parse_fit(route_id, path):
     return result
 
 
-def compact_summary(route_id, path, cached_rows=None):
+def compact_summary(route_id, path, cached_rows=None, include_revision=False):
     stamp = activity_stamp(route_id,path)
     if cached_rows is None:
         with db() as conn:
@@ -479,12 +479,12 @@ def compact_summary(route_id, path, cached_rows=None):
         row=(entry[1],) if entry and entry[0]==stamp else None
     if row:
         cached=json.loads(row[0])
-        if 'sensors' in cached: return cached
+        if 'sensors' in cached: return dict(cached, statistics_revision=hashlib.sha256(stamp.encode()).hexdigest()) if include_revision else cached
     route = parse_fit(route_id, path)
     summary = {k: v for k, v in route.items() if k != 'points'}
     with db() as conn:
         conn.execute('INSERT OR REPLACE INTO route_summary VALUES (?,?,?)', (route_id, stamp, json.dumps(summary)))
-    return summary
+    return dict(summary, statistics_revision=hashlib.sha256(stamp.encode()).hexdigest()) if include_revision else summary
 
 
 def projected(point):
@@ -835,6 +835,19 @@ def import_activity():
                     if choice not in ('auto','none') and not conn.execute('SELECT 1 FROM bikes WHERE id=? AND archived=0',(choice,)).fetchone():
                         return jsonify(error='Bicicleta no disponible'),400
                     bikes.assign(conn,rid,None if choice in ('auto','none') else choice,bikes.sensor_keys(records),choice=='auto')
+                    if suffix=='.gpx':
+                        meta,pois=export_service.import_metadata(raw)
+                        if meta:
+                            name=meta.get('name'); note=meta.get('note')
+                            if isinstance(name,str) and name.strip(): conn.execute('INSERT OR REPLACE INTO route_names VALUES (?,?)',(rid,name[:200]))
+                            if isinstance(note,str): conn.execute('INSERT OR REPLACE INTO route_notes VALUES (?,?)',(rid,note[:5000]))
+                            if choice=='auto' and isinstance(meta.get('bike_name'),str):
+                                matches=conn.execute('SELECT id FROM bikes WHERE name=? AND archived=0',(meta['bike_name'],)).fetchall()
+                                if len(matches)==1: bikes.assign(conn,rid,matches[0][0])
+                        for poi in pois:
+                            category=poi.get('category'); category=category if category in POI_TYPES else 'general'
+                            conn.execute('INSERT INTO poi (id,route,lat,lon,name,note,photo,category) VALUES (?,?,?,?,?,?,?,?)',(uuid.uuid4().hex,rid,poi['lat'],poi['lon'],poi['name'][:200],poi['note'][:5000],None,category))
+                        if meta or pois: conn.execute('INSERT OR IGNORE INTO personalized_routes VALUES (?)',(rid,))
                     conn.execute('INSERT OR IGNORE INTO route_added VALUES (?,?)', (rid, time.time()))
                     temp.replace(target)
                     published = True
@@ -979,7 +992,7 @@ def routes_listing():
         if trash and route_id not in hidden:
             continue
         try:
-            route = compact_summary(route_id, path, cached_rows)
+            route = compact_summary(route_id, path, cached_rows, include_revision=True)
             if not trash and route.get('zero_distance'):
                 continue
             route['name'] = names.get(route_id,default_route_name(route))
@@ -1445,58 +1458,27 @@ def photo(name):
     return response
 
 
+import export_service
+
+def export_activity(route_id, metadata=True, fmt='gpx'):
+    path=all_route_files().get(route_id)
+    if not path: raise ValueError('Actividad no disponible')
+    route=parse_fit(route_id,path)
+    route['name']=resolved_route_name(route); route['note']=route_note(route_id)
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE'); bikes.annotate(conn,[route])
+        bike=conn.execute('SELECT name FROM bikes WHERE id=?',(route['bike_id'],)).fetchone()
+        route['bike_name']=bike[0] if bike else None
+        pois=[dict(p) for p in conn.execute('SELECT * FROM poi WHERE route=?',(route_id,))]
+        for p in pois:
+            p['category']=poi_type(p); p['type']=POI_TYPES[p['category']]; p['symbol']=POI_SYMBOLS[p['category']]
+    return route, None if fmt=='csv' else export_service.activity(route,activity_messages(route_id,path)[0],pois,metadata)
+
 @app.get('/api/gpx/<route_id>')
 def gpx(route_id):
-    path = all_route_files().get(route_id)
-    if not path:
-        abort(404)
-    route = parse_fit(route_id, path)
-
-    root = ET.Element(
-        'gpx',
-        version='1.1',
-        creator='Ciclorutas',
-        xmlns='http://www.topografix.com/GPX/1/1',
-        **{'xmlns:gpxtpx':'http://www.garmin.com/xmlschemas/TrackPointExtension/v1'}
-    )
-    with db() as conn:
-        for waypoint in conn.execute('SELECT * FROM poi WHERE route=?', (route_id,)):
-            wpt = ET.SubElement(root, 'wpt', lat=str(waypoint['lat']), lon=str(waypoint['lon']))
-            ET.SubElement(wpt, 'name').text = waypoint['name']
-            ET.SubElement(wpt, 'desc').text = waypoint['note']
-            kind = poi_type(waypoint)
-            ET.SubElement(wpt, 'sym').text = POI_SYMBOLS[kind]
-            ET.SubElement(wpt, 'type').text = POI_TYPES[kind]
-
-    track = ET.SubElement(root, 'trk')
-    ET.SubElement(track, 'name').text = resolved_route_name(route)
-    segment = None
-    for message_name, d in activity_messages(route_id,path)[0]:
-        if message_name != 'record': continue
-        lat, lon = d.get('position_lat'), d.get('position_long')
-        if lat is None or lon is None: continue
-        lat, lon = lat * 180 / 2**31, lon * 180 / 2**31
-        if abs(lat)>90 or abs(lon)>180: continue
-        if segment is None or d.get('segment_start'):
-            segment = ET.SubElement(track, 'trkseg')
-        pt = ET.SubElement(segment, 'trkpt', lat=str(lat), lon=str(lon))
-        alt = d.get('enhanced_altitude')
-        if alt is None: alt = d.get('altitude')
-        if isinstance(alt,(int,float)) and math.isfinite(alt): ET.SubElement(pt,'ele').text = str(alt)
-        t = d.get('timestamp')
-        if isinstance(t,datetime.datetime):
-            if t.tzinfo is None: t=t.replace(tzinfo=datetime.timezone.utc)
-            ET.SubElement(pt,'time').text=t.astimezone(datetime.timezone.utc).isoformat().replace('+00:00','Z')
-        if any(d.get(k) is not None for k in ('heart_rate','cadence','temperature')):
-            ext=ET.SubElement(pt,'extensions')
-            tp=ET.SubElement(ext,'gpxtpx:TrackPointExtension')
-            for key,tag in [('heart_rate','hr'),('cadence','cad'),('temperature','atemp')]:
-                if d.get(key) is not None: ET.SubElement(tp,'gpxtpx:'+tag).text=str(d[key])
-
-    xml_data = ET.tostring(root, encoding='utf-8', xml_declaration=True)
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', resolved_route_name(route)).strip(' .') or 'ruta'
-    if Path(name).suffix.lower() in ('.fit','.gpx','.tcx'): name=Path(name).stem
-    return send_file(io.BytesIO(xml_data), mimetype='application/gpx+xml', as_attachment=True, download_name=name[:180]+'.gpx')
+    if route_id not in all_route_files(): abort(404)
+    route,raw=export_activity(route_id)
+    return send_file(io.BytesIO(raw),mimetype='application/gpx+xml',as_attachment=True,download_name=export_service.filename(route['name']))
 
 # Immich: read-only integration, independent of the FIT downloader.
 from immich_config import ImmichConfig
@@ -2002,6 +1984,23 @@ def onelap_config(action=None):
 import planned_routes
 import planner_exploration
 planned_routes.register(app, db, None if DEMO_ROOT else onelap)
+
+def export_planned(rid,metadata=True,fmt='gpx'):
+    with db() as conn:
+        row=conn.execute('SELECT * FROM planned_routes WHERE id=? AND deleted=0',(rid,)).fetchone()
+        if row is None: raise ValueError('Ruta no disponible')
+        route=planned_routes.row_dict(row)
+        if fmt=='original': return route,conn.execute('SELECT raw FROM planned_route_originals WHERE route_id=?',(rid,)).fetchone()[0]
+        segments=json.loads(conn.execute('SELECT geometry FROM planned_route_revisions WHERE route_id=? AND revision=?',(rid,route['revision'])).fetchone()[0])
+        pois=[dict(p) for p in conn.execute('SELECT lat,lon,name,note,category FROM planned_pois WHERE route_id=?',(rid,))]
+    return route,export_service.planned(route,segments,pois,metadata)
+
+def export_allowed(kind):
+    if kind=='activities': return set(all_route_files())
+    with db() as conn: return {r[0] for r in conn.execute('SELECT id FROM planned_routes WHERE deleted=0')}
+
+export_service.register(app,DATA,bool(DEMO_ROOT),export_activity,export_planned,export_allowed)
+
 planner_exploration.register(app, db, all_route_files, comparison_geometry, activity_stamp, log_fit_error)
 if DEMO_ROOT:
     with db() as conn: planned_routes.seed(conn)

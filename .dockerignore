@@ -77,3 +77,5 @@ MOBVOI_KEY
 **/.immich-key
 **/.onelap-key
 **/.mobvoi-key
+
+!export_service.py

@@ -108,6 +108,7 @@
     const Heat=Ciclorutas.Heatmap;
     let overviewPaths=null,heatData=null,heatRequestedSize=null;
     let heatStatsScope=false;
+    let heatPois=readMapPref('ciclorutas.heat.pois')!=='false';
     let heatOpacity=Heat.opacity(readMapPref('ciclorutas.heat.opacity'));
     function drawHeat(){
       if(plannerActive||!all||!heatMode||trash||!overviewPaths)return;
@@ -240,8 +241,8 @@
       heatInfo=el('span');heatGradient=el('div','','heat-gradient');heatGradient.append(el('span','Menos'),el('i'),el('span','Más'));
       const label=el('label','Opacidad ','heat-opacity'),slider=document.createElement('input'),value=el('output',heatOpacity+' %');slider.type='range';slider.min=10;slider.max=100;slider.step=5;slider.value=heatOpacity;slider.setAttribute('aria-label','Opacidad del mapa de calor');
       slider.oninput=()=>{heatOpacity=Heat.opacity(slider.value);value.textContent=heatOpacity+' %';heatPane.style.opacity=String(heatOpacity/100);writeMapPref('ciclorutas.heat.opacity',String(heatOpacity));};label.append(slider,value);
-      const scope=el('label','','heat-scope');heatScopeCheck=document.createElement('input');heatScopeCheck.type='checkbox';heatScopeCheck.onchange=()=>{heatStatsScope=heatScopeCheck.checked;draw().catch(e=>status(e.message,true));};scope.append(heatScopeCheck,document.createTextNode(' Usar filtros de Estadísticas'));
-      heatKey.append(heatInfo,heatGradient,label,scope);L.DomEvent.disableClickPropagation(heatKey);L.DomEvent.disableScrollPropagation(heatKey);return heatKey;
+      const scope=el('label','','heat-scope');heatScopeCheck=document.createElement('input');heatScopeCheck.type='checkbox';heatScopeCheck.onchange=()=>{heatStatsScope=heatScopeCheck.checked;draw().catch(e=>status(e.message,true));};scope.append(heatScopeCheck,document.createTextNode('Usar filtros de'));const statsLink=el('button','Estadísticas','heat-stats-link');statsLink.type='button';statsLink.onclick=()=>{$('statsToggle').click();};const poiScope=el('label','','heat-scope'),poiCheck=el('input');poiCheck.type='checkbox';poiCheck.checked=heatPois;poiCheck.onchange=()=>{heatPois=poiCheck.checked;writeMapPref('ciclorutas.heat.pois',String(heatPois));map.closePopup();renderPoiMarkers();};poiScope.append(poiCheck,document.createTextNode('Mostrar puntos de interés'));const scopeRow=el('div','','heat-scope-row');scopeRow.append(scope,statsLink);
+      heatKey.append(heatInfo,heatGradient,label,scopeRow,poiScope);L.DomEvent.disableClickPropagation(heatKey);L.DomEvent.disableScrollPropagation(heatKey);return heatKey;
     };heatControl.addTo(map);
     map.on('zoomend',drawHeat);
     function updateSpeedTrack(){
@@ -415,25 +416,36 @@
     function setupPeriods(){const y=$('filterYear'),m=$('filterMonth'),oldY=y.value,oldM=m.value;y.replaceChildren(new Option('Todos los años',''));for(const n of [...new Set(list.map(r=>new Date(r.start_time||'').getFullYear()).filter(Number.isFinite))].sort((a,b)=>b-a))y.add(new Option(n,n));if(calendarMonthFilter&&oldY&&![...y.options].some(o=>o.value===oldY))y.add(new Option(oldY,oldY));y.value=[...y.options].some(o=>o.value===oldY)?oldY:'';m.replaceChildren(new Option('Todos los meses',''));monthNames.forEach((n,i)=>m.add(new Option(n,i+1)));m.value=oldM;}
     // Statistics use only existing activity summaries.
     const S=globalThis.Ciclorutas.Statistics;
-    const statMetrics={distance:['Distancia','total_distance',v=>formatDistanceKm(v)],time:['Tiempo activo','total_timer_time',v=>formatDuration(v,false)],ascent:['Desnivel positivo','total_ascent',v=>formatSimple(v,'m')],count:['Salidas',null,String]};
+    const statMetrics={distance:['Distancia','total_distance',v=>formatDistanceKm(v)],time:['Tiempo activo','total_timer_time',v=>formatDuration(v,false).replace(/^0 h /,'')],ascent:['Desnivel positivo','total_ascent',v=>formatSimple(v,'m')],count:['Salidas',null,String]};
     function statValue(rows,k){return k==='count'?{v:rows.length,n:rows.length}:S.sum(rows,statMetrics[k][1]);}
+    function metricDisplay(value){const strong=el('strong'),m=/^(.*?)(?: (km\/h|km|m|h|min|kcal|rpm|ppm|W))$/.exec(value);if(m){strong.append(document.createTextNode(m[1]+' '),el('span',m[2],'stat-unit'));}else strong.textContent=value;return strong;}
     function renderStats(){
       globalThis.Ciclorutas.Goals.render(list);
       const {r,base,rows}=S.selection(list),mode=$('statsPeriod').value,key=$('statsMetric').value,compare=$('statsCompare').checked&&r.prev,cumulative=$('statsCumulative').checked;
       const prior=compare?S.filter(base,r.prev):[],totals=$('statsTotals');totals.replaceChildren();
-      for(const [k,[label,,fmt]] of Object.entries(statMetrics)){const box=el('div','','stats-total'),v=statValue(rows,k),p=statValue(prior,k);box.append(el('small',label),el('strong',v.v===null?'—':fmt(v.v)));if(v.n<rows.length)box.append(el('small',`${v.n}/${rows.length} con dato`));if(compare&&v.v!==null&&p.v!==null&&v.n===rows.length&&p.n===prior.length)box.append(el('small',p.v>0?`${v.v>=p.v?'+':''}${((v.v-p.v)/p.v*100).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})} %`:p.v===0&&v.v===0?'Sin cambio':'Sin base anterior'));totals.append(box);}
+      for(const [k,[label,,fmt]] of Object.entries(statMetrics)){const box=el('div','','stats-total'),v=statValue(rows,k),p=statValue(prior,k);box.append(el('small',label),metricDisplay(v.v===null?'—':fmt(v.v)));if(v.n<rows.length)box.append(el('small',`${v.n}/${rows.length} con dato`));if(compare&&v.v!==null&&p.v!==null&&v.n===rows.length&&p.n===prior.length)box.append(el('small',p.v>0?`${v.v>=p.v?'+':''}${((v.v-p.v)/p.v*100).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})} %`:p.v===0&&v.v===0?'Sin cambio':'Sin base anterior'));totals.append(box);}
       const t=S.summary(rows),secondary=$('statsSecondary');secondary.replaceChildren();
-      const items=[['Distancia media',t.avgDistance,formatDistanceKm,t.dist.n],['Duración media',t.avgTime,v=>formatDuration(v,false),t.time.n],['Velocidad global',t.speed,formatSpeed,t.paired],['Días activos',t.days,String,rows.length],['Calorías',rows.length?t.calories.v:null,v=>formatSimple(v,'kcal'),t.calories.n]];
+      const items=[['Distancia media',t.avgDistance,formatDistanceKm,t.dist.n],['Duración media',t.avgTime,v=>formatDuration(v,false).replace(/^0 h /,''),t.time.n],['Velocidad global',t.speed,formatSpeed,t.paired],['Días activos',t.days,String,rows.length],['Calorías',rows.length?t.calories.v:null,v=>formatSimple(v,'kcal'),t.calories.n]];
       for(const [k,label,unit] of [['avg_heart_rate','FC media','ppm'],['avg_cadence','Cadencia media','rpm'],['avg_power','Potencia media','W']]){const m=History.mean(rows,k);items.push([label,m?.v,v=>formatSimple(v,unit),m?.n??0,m?.weighted?'ponderada por tiempo activo':'media de resúmenes']);}
-      for(const [label,v,fmt,n,method] of items){const box=el('div','','stats-secondary-item');box.append(el('small',label),el('strong',v==null?'—':fmt(v)));if(n<rows.length||method&&v!=null)box.append(el('small',`${n}/${rows.length} con dato${method&&v!=null?' · '+method:''}`));secondary.append(box);}
-      $('statsScope').textContent=r.invalid?'Intervalo de fechas inválido.':`${rows.length} actividades · ${statMetrics[key][0]}${compare?' · comparación con '+formatDateES(r.prev.a)+' – '+formatDateES(new Date(r.prev.b-1)):''} · resúmenes de actividad; cobertura por salida`;
+      for(const [label,v,fmt,n,method] of items){if(v==null)continue;const box=el('div','','stats-secondary-item');box.append(el('small',label),metricDisplay(v==null?'—':fmt(v)));if(n<rows.length)box.append(el('small',`${n}/${rows.length} con dato`));if(method)box.title=method;secondary.append(box);}
+      $('statsScope').textContent=r.invalid?'Intervalo de fechas inválido.':`${S.countLabel(rows.length)} · ${statMetrics[key][0]}${compare?' · comparación con '+formatDateES(r.prev.a)+' – '+formatDateES(new Date(r.prev.b-1)):''}`;
       const chart=$('statsChart');chart.replaceChildren();if(!rows.length&&!prior.length){chart.append(el('div','No hay salidas en este periodo.','list-empty'));return;}
       const bins=S.bins(rows,mode,r),old=compare?S.bins(prior,mode,r.prev):[];let acc=0,oldAcc=0,known=0,oldKnown=0,missing=false,oldMissing=false;
-      const data=bins.map((b,i)=>{const x=statValue(b.rows,key),y=old[i]?statValue(old[i].rows,key):null,v=x.v,p=y?.v??null;let partial=x.n<b.rows.length,priorPartial=!!y&&y.n<old[i].rows.length;if(cumulative){missing=missing||partial;oldMissing=oldMissing||priorPartial;acc+=v??0;oldAcc+=p??0;known+=x.n;oldKnown+=y?.n??0;partial=missing;priorPartial=oldMissing;}return {...b,v:cumulative?(missing&&!known?null:acc):v,p:cumulative&&y?(oldMissing&&!oldKnown?null:oldAcc):p,partial,priorPartial};});
+      const data=bins.map((b,i)=>{const x=statValue(b.rows,key),y=old[i]?statValue(old[i].rows,key):null,v=x.v,p=y?.v??null;let partial=x.n<b.rows.length,priorPartial=!!y&&y.n<old[i].rows.length;if(cumulative){missing=missing||partial;oldMissing=oldMissing||priorPartial;acc+=v??0;oldAcc+=p??0;known+=x.n;oldKnown+=y?.n??0;partial=missing;priorPartial=oldMissing;}return {...b,priorRows:old[i]?.rows||[],priorKey:old[i]?.k,v:cumulative?(missing&&!known?null:acc):v,p:cumulative&&y?(oldMissing&&!oldKnown?null:oldAcc):p,partial,priorPartial};});
       const max=data.reduce((m,b)=>Math.max(m,b.v??0,b.p??0),1),fmt=statMetrics[key][2];
       if(data.some(b=>b.partial||b.priorPartial))chart.append(el('p','≥ indica un mínimo conocido: faltan datos en alguna actividad.','muted tiny'));
       if(compare)chart.append(el('p','Verde: periodo seleccionado · gris: anterior (intervalos por orden; semanas parciales pueden diferir).','muted tiny'));
-      for(const b of data){const row=el('button','','stats-row stats-interactive');row.type='button';row.disabled=!b.rows.length;const label=S.periodLabel(b.k,mode);const bars=el('div');for(const [v,cls] of [[b.v,''],...(compare?[[b.p,'stats-previous']]:[])]){const bar=el('div','','stats-bar'),fill=el('div','','stats-fill '+cls);fill.style.width=100*(v??0)/max+'%';bar.append(fill);bars.append(bar);}row.append(el('span',label,'stats-period'),bars,el('strong',(b.v===null?'—':(b.partial?'≥ ':'')+fmt(b.v))+(compare?' / '+(b.p===null?'—':(b.priorPartial?'≥ ':'')+fmt(b.p)):''),'stats-value'));row.onclick=()=>{$('statsDialog').close();openRecordGroup(b.rows.map(x=>x.id),'Actividades del periodo');};chart.append(row);}
+      const detail=el('div',cumulative?'Selecciona un punto para consultar sus datos.':'Selecciona una columna para consultar sus datos.','stat-chart-detail');
+      function show(b,previous=false){const rr=previous?b.priorRows:b.rows,v=previous?b.p:b.v,partial=previous?b.priorPartial:b.partial,k=previous?b.priorKey:b.k;detail.replaceChildren(el('strong',(previous?'Anterior · ':'')+(k?S.periodLabel(k,mode):'Sin periodo')+' · '+(v===null?'—':(partial?'≥ ':'')+fmt(v))+(cumulative?' acumulado':'')),el('span',S.countLabel(rr.length)+' en el intervalo'));if(rr.length){const go=el('button','Ver actividades');go.type='button';go.onclick=()=>{$('statsDialog').close();openRecordGroup(rr.map(x=>x.id),'Actividades del periodo');};detail.append(go);}}
+      if(cumulative){
+        const wrap=el('div','','stat-line-scroll'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),NS=svg.namespaceURI,w=Math.max(280,Math.min(1100,chart.clientWidth||640)-85,data.length*48),h=190;
+        svg.setAttribute('viewBox',`0 0 ${w} ${h+40}`);svg.setAttribute('class','stat-cumulative-svg');svg.style.minWidth=w+'px';svg.setAttribute('role','group');svg.setAttribute('aria-label','Evolución acumulada');
+        const add=(tag,attrs,text)=>{const node=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);if(text!=null)node.textContent=text;svg.append(node);return node;};const x=i=>20+(w-40)*(data.length===1?.5:i/(data.length-1)),y=v=>h-(h-12)*v/max;
+        for(let i=0;i<=4;i++)add('line',{x1:0,x2:w,y1:y(max*i/4),y2:y(max*i/4),stroke:'var(--line)'});
+        for(const [field,color,previous] of [['v','var(--green)',false],...(compare?[['p','var(--muted)',true]]:[])]){let path='',pen=false;data.forEach((b,i)=>{if(b[field]===null){pen=false;return;}path+=(pen?' L':' M')+x(i)+' '+y(b[field]);pen=true;});add('path',{d:path,stroke:color,fill:'none','stroke-width':2.5});data.forEach((b,i)=>{if(b[field]===null)return;const dot=add('circle',{cx:x(i),cy:y(b[field]),r:5,fill:color,stroke:'var(--panel)','stroke-width':1,tabindex:0,role:'button','aria-label':(previous?'Anterior · ':'')+S.periodLabel(previous?b.priorKey:b.k,mode)+' · '+fmt(b[field])});dot.addEventListener('click',()=>show(b,previous));dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show(b,previous);}});});}
+        const stride=Math.max(1,Math.ceil(data.length/Math.max(2,Math.floor(w/90))));data.forEach((b,i)=>{if(i%stride===0)add('text',{x:x(i),y:h+23,'text-anchor':i===0?'start':i===data.length-1?'end':'middle','font-size':12,fill:'var(--muted)'},S.shortPeriod(b.k,mode));});wrap.append(svg);chart.append(S.plotFrame(wrap,max,fmt),detail);
+      }else{const plot=el('div','','stat-columns');for(const b of data){const group=el('div','','stat-column-group'),bars=el('div','','stat-column-bars');for(const [v,partial,previous,cls] of [[b.v,b.partial,false,''],...(compare?[[b.p,b.priorPartial,true,'stats-previous']]:[])]){const bar=el('button','','stat-column '+cls);bar.type='button';bar.style.setProperty('--bar-height',100*(v??0)/max+'%');bar.dataset.missing=String(v===null);const display=(v===null?'—':(partial?'≥ ':'')+fmt(v));bar.title=(previous?'Anterior · ':'')+S.periodLabel(previous?(b.priorKey||b.k):b.k,mode)+' · '+display;bar.setAttribute('aria-label',bar.title);bar.onclick=()=>show(b,previous);bars.append(bar);}group.append(bars,el('small',S.shortPeriod(b.k,mode)));plot.append(group);}chart.append(S.plotFrame(plot,max,fmt),detail);}
+      chart.append(S.info('Los totales proceden de los resúmenes de actividad. Las medias de sensores se ponderan por tiempo activo cuando está disponible para todos los resúmenes válidos.'));
     }
     $('statsHeat').onclick=()=>{heatStatsScope=true;all=true;heatMode=true;$('statsDialog').close();if(mobile.matches)showView('map');};
     $('statsDialog').addEventListener('close',()=>{if(all&&heatMode&&!trash&&heatStatsScope)draw().catch(e=>status(e.message,true));});
@@ -503,6 +515,12 @@
     function searchText(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
     function heatRoutes(){return heatStatsScope?S.selection(list).rows:filteredRoutes();}
     function filteredRoutes(){const query=searchText($('search').value.trim());return periodRoutes().filter(r=>searchText([r.name,r.filename,fmtDate(r),r.note,r.poi_search].join(' ')).includes(query)).sort(routeComparator($('sort').value));}
+    if($('exportCatalogue')) $('exportCatalogue').onclick=()=>{
+      $('brandOptions').hidden=true;$('brandToggle').setAttribute('aria-expanded','false');
+      if(plannerActive){planner?.exportCatalogue();return;}
+      if(trash){status('Sal de la papelera para exportar.',true);return;}
+      globalThis.Ciclorutas.Exports.open('activities',list.filter(r=>!r.error),filteredRoutes().filter(r=>!r.error));
+    };
     function syncRouteTrophy(wrapper,route){
       const button=wrapper.querySelector('.routeitem');if(!button)return;
       let trophy=wrapper.querySelector('.record-badge');const records=!trash&&showTrophies?History.badges(route.id):[];
@@ -613,6 +631,14 @@
       }
     }
 
+    function renderHeatSummary(rows){
+      const root=$('summary'),t=S.summary(rows);root.replaceChildren();const section=el('section','','heat-summary'),heading=el('h3','Mapa de calor');heading.title='El color indica la frecuencia aproximada de actividades próximas al trazado.';section.append(heading);const grid=el('div','','heat-summary-grid');for(const [label,value] of [['Actividades',String(t.count)],['Distancia',t.dist.v==null?'—':formatDistanceKm(t.dist.v)],['Tiempo activo',t.time.v==null?'—':S.time(t.time.v)],['Desnivel positivo',t.ascent.v==null?'—':formatSimple(t.ascent.v,'m')]]){const item=el('div');item.append(el('small',label),el('strong',value));grid.append(item);}section.append(grid);root.append(section);if(!rows.length)return;
+      const measures={distance:['Distancia','total_distance',v=>formatDistanceKm(v)],count:['Salidas',null,v=>String(v)],time:['Tiempo activo','total_timer_time',v=>S.time(v)],ascent:['Desnivel positivo','total_ascent',v=>formatSimple(v,'m')]};
+      const groups=new Map();for(const r of rows){const id=r.bike_id||'';if(!groups.has(id))groups.set(id,[]);groups.get(id).push(r);}
+      section.append(el('h3','Distribución por bicicleta'));const label=el('label','Magnitud','heat-measure'),select=el('select');for(const [key,[name]] of Object.entries(measures))select.add(new Option(name,key));const saved=readMapPref('heat.measure');select.value=Object.hasOwn(measures,saved)?saved:'distance';label.append(select);section.append(label);const chart=el('div');section.append(chart);
+      function paint(){const [,field,format]=measures[select.value]||measures.distance;const metric=rr=>field?S.sum(rr,field):{v:rr.length,n:rr.length};const total=metric(rows),fmt=v=>v==null?'—':format(v);chart.replaceChildren();const ring=el('div','','heat-donut'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 120 120');svg.setAttribute('aria-hidden','true');const circle=(color,pct,offset)=>{const c=document.createElementNS(svg.namespaceURI,'circle');for(const [k,v] of Object.entries({cx:60,cy:60,r:44,fill:'none',stroke:color,'stroke-width':18,pathLength:100,'stroke-dasharray':`${pct} ${100-pct}`,'stroke-dashoffset':-offset,transform:'rotate(-90 60 60)'}))c.setAttribute(k,v);svg.append(c);};circle('var(--line)',100,0);let offset=0;const legend=el('div','','heat-bike-legend');const entries=[...groups].map(([id,rr])=>({id,...metric(rr)})).sort((a,b)=>(b.v??-1)-(a.v??-1));for(const {id,v} of entries){const bike=Bikes.get(id),color=bike?.color||'var(--muted)',pct=total.v>0&&v!=null?100*v/total.v:null;if(pct>0){circle(color,pct,offset);offset+=pct;}const row=el('div','','heat-bike-row'),sw=el('span','','stat-bike-color');sw.style.background=color;row.append(sw,el('span',bike?.name||(id?'Bicicleta no disponible':'Sin asignar')),el('strong',fmt(v),'heat-bike-value'),el('strong',pct==null?'—':pct.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %','heat-bike-pct'));legend.append(row);}ring.append(svg,el('strong',fmt(total.v),'heat-donut-total'));chart.append(ring,legend);if(total.n<rows.length)chart.append(el('p',`${total.n}/${rows.length} actividades con dato`,'muted tiny'));}
+      select.onchange=()=>{writeMapPref('heat.measure',select.value);paint();};paint();
+    }
     function emptySummary(message) {
       const root = $('summary');
       root.replaceChildren();
@@ -918,6 +944,7 @@
       markers.clearLayers();
       if(plannerActive)return;
       poiExpanded=false;
+      if(all&&heatMode&&!heatPois)return;
       const groups=[];
       // Distance in screen pixels, independent of arbitrary grid boundaries.
       for(const entry of poiEntries){
@@ -1129,13 +1156,13 @@
       }
 
       if (all) {
-        emptySummary(heatMode?(heatStatsScope?'Mapa de calor con los filtros de Estadísticas (independientes del listado). ':'Mapa de calor con los filtros del listado. ')+'El color indica la frecuencia aproximada de actividades próximas al trazado. Pulsa una ruta del listado para abrirla.':'Vista conjunta de todas las rutas. Pulsa una línea del mapa o una ruta del listado para volver al detalle de una sola salida.');
+        if(heatMode)emptySummary('Cargando mapa de calor…');else emptySummary('Vista conjunta de todas las rutas. Pulsa una línea del mapa o una ruta del listado para volver al detalle de una sola salida.');
       }
 
       const shownRoutes = all ? (heatMode?heatRoutes():periodRoutes()) : list.filter(route => route.id === selected);
       if (!shownRoutes.length) {
         if(all&&heatMode){overviewPaths=[];drawHeat();}
-        emptySummary('No hay rutas disponibles.');
+        if(all&&heatMode)renderHeatSummary([]);else emptySummary('No hay rutas disponibles.');
         points = [];
         renderPois();
         return;
@@ -1146,7 +1173,7 @@
         const result=await api('/api/tracks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:shownRoutes.filter(r=>!r.error).map(r=>r.id),heat:false})});
         if(version!==drawVersion)return;
         batch=new Map(result.tracks.map(r=>[r.id,r]));
-        if(heatMode)overviewPaths=result.tracks.map(r=>r.points||[]);
+        if(heatMode){overviewPaths=result.tracks.map(r=>r.points||[]);const ids=new Set(result.tracks.filter(r=>Heat.hasLine(r.points)).map(r=>r.id));renderHeatSummary(shownRoutes.filter(r=>ids.has(r.id)));}
         if(result.errors.length)status('No se pudieron leer '+result.errors.length+' rutas.',true);
       }
       for (const route of shownRoutes) {

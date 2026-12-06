@@ -60,5 +60,6 @@
     for(const run of pieces){let last=-1,coords=null;for(const p of run){const n=counts.get(p.k),bucket=max<=1?0:Math.round(11*(n-1)/(max-1));if(bucket!==last){if(!groups.has(bucket))groups.set(bucket,[]);coords=[unproject(p.a)];groups.get(bucket).push(coords);last=bucket;}coords.push(unproject(p.b));}}
     return {groups,max,activities,size,segments:pieces.reduce((n,r)=>n+r.length,0)};
   }
-  Object.assign(H,{lineResolution,lineWeight,lines});
+  function hasLine(points){let prev=null;for(const p of points||[]){if(!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])||Math.abs(p[0])>90||Math.abs(p[1])>180){prev=null;continue;}if(prev&&(prev[0]!==p[0]||prev[1]!==p[1]))return true;prev=p;}return false;}
+  Object.assign(H,{lineResolution,lineWeight,lines,hasLine});
 })(globalThis);

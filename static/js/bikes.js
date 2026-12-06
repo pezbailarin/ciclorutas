@@ -57,7 +57,7 @@
   const euros=v=>v==null?'—':Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
   async function render(){
     const root=$('bikeBody');root.replaceChildren();root.scrollTop=0;$('bikeError').textContent='';
-    const picker=$('bikePicker');picker.replaceChildren(new Option('Nueva bicicleta',''),...items.map(b=>new Option(b.name+(b.archived?' (archivada)':''),b.id)));picker.value=current;
+    const picker=$('bikePicker');picker.replaceChildren(new Option('Nueva bicicleta',''),...items.map(b=>new Option(b.name+(b.archived?' (archivada)':''),b.id)));picker.value=current;if(picker.selectedIndex<0){current='';picker.value='';}
     const b=get(current);$('bikeTabs').hidden=!b;for(const x of $('bikeTabs').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x.dataset.tab===tab));
     if(!b||tab==='info'){
       const form=el('form','','bike-fields');for(const [key,label,type] of fields)field(form,key,label,type,b?.[key]??'');
@@ -111,5 +111,5 @@
     document.addEventListener('pointerdown',e=>{if(!brand.parentElement.contains(e.target))setMenu(false);});
     brand.parentElement.addEventListener('keydown',e=>{if(e.key==='Escape'){setMenu(false);brand.focus();}});
     $('bikePicker').onchange=()=>{current=$('bikePicker').value;tab=current?'summary':'info';render().catch(e=>$('bikeError').textContent=e.message);};for(const n of $('bikeTabs').querySelectorAll('button'))n.onclick=()=>{tab=n.dataset.tab;for(const x of $('bikeTabs').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===n));render().catch(e=>$('bikeError').textContent=e.message);};$('bikesToggle').onclick=async()=>{setMenu(false);try{await refresh();current=items[0]?.id||'';tab=current?'summary':'info';$('bikeDialog').showModal();await render();}catch(e){ctx.error(e.message);}};}
-  ns.Bikes={refresh,get,match,select,compactSelect,assign,init,icon,calendarInk,swatches,has:()=>items.length};
+  ns.Bikes={refresh,get,match,select,compactSelect,assign,init,icon,calendarInk,swatches,all:()=>items.slice(),has:()=>items.length};
 })(globalThis.Ciclorutas);

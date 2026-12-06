@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from limits import MAX_ACTIVITY_BYTES
 import planned_gpx
+import export_service
 import brouter_client
 import geocoder
 import planner_exploration
@@ -281,6 +282,13 @@ def register(app, db, onelap=None):
             # Keep original bytes and revision; repair in a separate revision.
             conn.execute('BEGIN IMMEDIATE')
             result=insert(conn,raw,filename,parsed,request.form.get('modality','Sin clasificar'))
+            if not result['duplicate']:
+                portable,pois=export_service.import_metadata(raw)
+                if portable:
+                    m=metadata({k:portable[k] for k in ('modality','favorite','tags') if k in portable},dict(parsed,modality=request.form.get('modality','Sin clasificar')))
+                    conn.execute('UPDATE planned_routes SET modality=?,favorite=?,tags=? WHERE id=?',(m['modality'],int(m['favorite']),json.dumps(m['tags']),result['id']))
+                for poi in pois:
+                    conn.execute('INSERT INTO planned_pois VALUES (?,?,?,?,?,?,?)',(uuid.uuid4().hex,result['id'],poi['lat'],poi['lon'],poi['name'][:200],poi['note'][:5000],poi['category'][:40]))
             if not result['duplicate'] and repaired is not parsed:
                 revise(conn,result['id'],1,repaired)
         return jsonify(result),200 if result['duplicate'] else 201
@@ -400,14 +408,14 @@ def register(app, db, onelap=None):
     def download(rid,kind):
         if kind not in ('gpx','original'): return jsonify(error='Operación no disponible'),404
         with db() as conn:
-            r=conn.execute('SELECT name,description,revision FROM planned_routes WHERE id=?',(rid,)).fetchone()
+            r=conn.execute('SELECT * FROM planned_routes WHERE id=?',(rid,)).fetchone()
             if r is None: return jsonify(error='Ruta no encontrada'),404
-            if kind=='original' or r['revision']==1:
+            if kind=='original':
                 o=conn.execute('SELECT filename,raw FROM planned_route_originals WHERE route_id=?',(rid,)).fetchone(); filename,raw=o
             else:
                 v=conn.execute('SELECT geometry FROM planned_route_revisions WHERE route_id=? AND revision=?',(rid,r['revision'])).fetchone()
                 filename=''.join(c if c.isalnum() or c in ' _-' else '_' for c in r['name'])[:180]+'.gpx'
-                raw=planned_gpx.export(r['name'],r['description'],json.loads(v[0]))
+                raw=export_service.planned(row_dict(r),json.loads(v[0]),[dict(p) for p in conn.execute('SELECT lat,lon,name,note,category FROM planned_pois WHERE route_id=?',(rid,))])
         return send_file(io.BytesIO(raw),mimetype='application/gpx+xml',as_attachment=True,download_name=filename)
 
     app.register_blueprint(bp)

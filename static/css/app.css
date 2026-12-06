@@ -1046,3 +1046,75 @@ dialog .dialog-actions button:not(.primary):not(.danger){background:var(--action
 dialog .stats-head .dialog-close{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;line-height:1;background:var(--action-bg)}
 .dialog-close .ui-icon{width:18px;height:18px}
 @media(pointer:coarse){dialog .stats-head .dialog-close{width:44px;height:44px}:is(dialog,#planFilters) label:not(.profile-legend label):has(> input:is([type=checkbox],[type=radio])){min-height:32px}}
+
+/* Statistics: common navigation, compact data and responsive plots. */
+#statsDialog{padding:0 clamp(12px,3vw,36px) 28px}
+#statsDialog .stats-sticky{position:sticky;top:0;z-index:5;background:var(--panel);padding-top:env(safe-area-inset-top,0px);border-bottom:1px solid var(--line)}
+#statsDialog .stats-head{position:static;margin:0;padding:12px 0 4px}
+#statsDialog .history-tabs{margin:4px 0 8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+#statsDialog .history-tabs button{flex:1 0 auto;min-width:0;padding:9px 12px}
+.stats-filter-line{display:flex;align-items:flex-start;gap:12px;margin:12px 0;border-bottom:1px solid var(--line);padding-bottom:10px}
+#statsFilters{flex:1;min-width:0}#statsFilters summary,.stat-info summary{cursor:pointer;font-weight:600;padding:7px 0;overflow-wrap:anywhere}#statsFilterSummary{font-size:12px;color:var(--muted);font-weight:400;margin-left:6px}
+#statsDialog .stats-heat-button{width:auto;flex:none;margin:0;padding:7px 12px}
+#statsDialog .stats-totals{gap:12px;padding:16px 0;margin:12px 0;text-align:left}
+#statsDialog .stats-total{text-align:left;padding:4px 10px;border-left:3px solid var(--green)}
+#statsDialog .stats-total strong{font-size:clamp(20px,3vw,34px);line-height:1.2;font-weight:700}
+#statsDialog .stats-secondary{gap:6px 16px;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));margin:12px 0 20px}
+#statsDialog .stats-secondary-item{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:5px 0}
+#statsDialog .stats-secondary-item strong{font-size:16px;font-variant-numeric:tabular-nums}
+.stat-info{margin:8px 0;color:var(--muted);font-size:13px}.stat-info p{margin:4px 0 10px}
+.stat-columns{display:flex;gap:12px;overflow-x:auto;align-items:stretch;padding:12px 3px 8px;min-height:230px;scrollbar-width:thin}
+.stat-column-group{display:flex;flex-direction:column;flex:1 0 54px;min-width:54px;gap:7px;text-align:center;max-width:150px}
+.stat-column-group small{font-size:12px;color:var(--muted);overflow-wrap:anywhere;line-height:1.2}
+.stat-column-bars,.stat-stacked-column{height:190px;display:flex;align-items:stretch;justify-content:center;gap:4px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%)}
+#statsDialog .stat-column{position:relative;flex:1;max-width:45px;min-width:16px;padding:0;border:0;background:transparent;border-radius:0;overflow:hidden}
+.stat-column::after{content:'';position:absolute;bottom:0;left:8%;width:84%;height:max(2px,var(--bar-height));background:var(--green);border-radius:4px 4px 0 0}.stat-column.stats-previous::after{background:var(--muted)}.stat-column[data-missing=true]::after{height:5px;background:repeating-linear-gradient(45deg,var(--muted) 0 2px,transparent 2px 4px)}
+.stat-chart-detail{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);min-height:40px;font-size:13px}.stat-chart-detail button{width:auto;margin:0}
+.stat-bike-layout{display:grid;grid-template-columns:minmax(230px, .7fr) minmax(0,1.3fr);gap:24px;align-items:start}.stat-bike-layout>section{min-width:0}.stat-donut{position:relative;width:min(220px,100%);aspect-ratio:1;margin:8px auto}.stat-donut svg{width:100%;height:100%;border-radius:50%;background:radial-gradient(circle,transparent 49%,var(--line) 50% 88%,transparent 89%)}.stat-donut-total{position:absolute;inset:30%;display:grid;place-items:center;text-align:center;font-size:clamp(13px,2vw,21px);overflow-wrap:anywhere}.stat-bike-item{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:7px 0}.stat-bike-item span:nth-child(2){flex:1;min-width:90px;overflow-wrap:anywhere}.stat-bike-item small{flex-basis:100%;text-align:right;color:var(--muted)}.stat-bike-table th:first-child,.stat-bike-table td:first-child{position:sticky;left:0;background:var(--panel);z-index:1;min-width:120px;max-width:180px;overflow-wrap:anywhere}.stat-bike-thumb{width:38px;height:30px;object-fit:contain;vertical-align:middle;margin-right:6px}.stat-bike-table td:not(:first-child){white-space:nowrap}.stat-stacked-column{flex-direction:column-reverse;align-items:center;justify-content:flex-start;gap:0}.stat-stacked-column button{width:65%;max-width:55px;min-height:0;padding:0;border:0;border-radius:0;flex-shrink:0;box-shadow:inset 0 0 0 1px #8885}
+.performance-panel progress{width:100%;height:12px;accent-color:var(--green)}.performance-panel .stats-row{padding:5px 0;grid-template-columns:minmax(85px,1fr) minmax(30px,2fr) minmax(105px,1fr)}.performance-panel .stats-bar{height:14px}.performance-panel .history-tools .stats-check{flex:0 1 auto;min-width:0;align-self:center;gap:7px}.performance-panel .stats-check input{width:auto;margin:0}.performance-panel section{border-top:1px solid var(--line);padding-top:10px}.performance-panel section h3{margin:0 0 10px}
+#statsDialog .history-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px}.history-record{gap:3px;padding:9px}.history-record>small:first-child{min-height:2.5em}.history-record strong{font-size:clamp(19px,2.4vw,25px)}.stat-record-list{display:grid;gap:0}.stat-record-list .history-record{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;border:0;border-bottom:1px solid var(--line);border-radius:0}.stat-record-list .history-record>small:first-child{min-height:0}.stat-record-list .history-record strong{font-size:18px}.stat-evolution-list .history-bar-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 55px;border-bottom:1px solid var(--line)}.history-evolution-svg{max-width:none;min-height:180px}.history-evolution-svg circle{cursor:pointer}.history-evolution-svg circle:focus{stroke:var(--text);stroke-width:3}.history-ranking td{font-variant-numeric:tabular-nums}.history-ranking th{background:var(--surface);font-weight:600}.history-ranking td:nth-child(2){overflow-wrap:anywhere}.stat-calendar{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.stat-month-grid .stat-day{font-size:12px}.goal-card{padding:10px}.goal-amount{font-weight:600}.goal-track{height:12px}.goal-marker{height:16px}.goal-card small:empty{display:none}
+@media(max-width:850px){.stat-bike-layout{grid-template-columns:1fr;gap:12px}}
+@media(max-width:700px){#statsDialog .stats-totals{grid-template-columns:repeat(2,minmax(0,1fr))}#statsDialog .stats-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}#statsDialog .history-tabs button{flex:0 0 auto}#statsDialog .history-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat-calendar{grid-template-columns:repeat(2,minmax(0,1fr))}.stat-column-group{flex-basis:58px}.stat-column-bars,.stat-stacked-column{height:160px}.stat-columns{min-height:200px}.stat-record-list .history-record{grid-template-columns:minmax(0,1fr) auto}.stat-record-list .history-record small:last-child{grid-column:1/-1}.history-evolution-svg{min-height:0}.history-ranking{font-size:12px}}
+@media(max-width:360px){.stat-calendar{grid-template-columns:1fr}.stats-filter-line{gap:6px}.performance-panel .stats-row{grid-template-columns:minmax(75px,1fr) minmax(25px,1fr) minmax(90px,1fr)}}
+.stat-unit{font-size:.55em;font-weight:500;color:var(--muted);white-space:nowrap}
+.history-evolution-svg{width:100%;max-width:1100px;height:auto;margin-inline:0}.history-ranking button{white-space:normal;overflow-wrap:anywhere}.history-ranking td:last-child{font-weight:600}.stat-bike-color{flex:none}.stat-bike-item strong{white-space:nowrap}.stat-donut circle{filter:none;stroke-linecap:butt}.stat-donut svg{background:none}.stat-donut{background:radial-gradient(circle,transparent 55%,var(--line) 55.5% 88%,transparent 89%)}
+.stat-plot-frame{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;gap:8px}.stat-plot-axis{height:190px;margin-top:12px;display:flex;flex-direction:column;justify-content:space-between;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}.stat-plot-axis small{font-size:11px;line-height:1}.stat-line-scroll{overflow-x:auto;min-width:0;padding:12px 0 0}.stat-cumulative-svg{display:block;width:100%;height:230px}.stat-cumulative-svg circle{cursor:pointer}.stat-cumulative-svg circle:focus{stroke:var(--text);stroke-width:3}.stat-period-button{border:0;background:transparent;color:var(--muted);font-size:12px;padding:4px 0;white-space:normal;overflow-wrap:anywhere;min-width:0}.stat-donut{background:none}.stat-ranking-meta{display:none}.stat-bike-table td:not(:first-child),.stat-bike-table th:not(:first-child){text-align:right}.stat-day[aria-pressed=true]{outline:2px solid var(--text);outline-offset:1px}.stat-month .stat-day-detail{margin-top:8px}.history-tools:has(>label):not(:has(>label:not([hidden]))){display:none}#historyStatus:empty{display:none}
+@media(max-width:700px){.stat-plot-axis{height:160px}.stat-cumulative-svg{height:230px}.stat-plot-frame:has(.stat-cumulative-svg) .stat-plot-axis{height:190px}.stat-ranking-meta{display:block;font-size:11px;color:var(--muted);padding:3px 0}.stat-ranking-table th:nth-child(3),.stat-ranking-table td:nth-child(3),.stat-ranking-table th:nth-child(4),.stat-ranking-table td:nth-child(4){display:none}}
+@media(max-width:460px){.stat-calendar{grid-template-columns:1fr}.stat-month-grid .stat-day{max-height:42px;font-size:13px}.stat-month-grid{gap:4px}}
+
+/* 4.1.1: pulido de estadísticas tras validación en móvil */
+.stat-bike-table{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.stat-bike-table table{width:max-content;min-width:100%;table-layout:auto}
+.stat-bike-table th,.stat-bike-table td{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+.stat-bike-table th button{white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:max-content}
+.stat-bike-table th:first-child,.stat-bike-table td:first-child{min-width:150px;max-width:220px;background:var(--panel)}
+.stat-bike-table th:first-child button,.stat-bike-table td:first-child{white-space:normal}
+.stat-bike-name{display:inline;overflow-wrap:anywhere}
+.performance-panel .stats-row{grid-template-columns:minmax(68px,max-content) minmax(30px,2fr) minmax(105px,1fr);align-items:center;column-gap:10px}
+.stats-zone-label{appearance:none;border:0;background:transparent;padding:0;color:var(--text);font:inherit;font-weight:600;text-align:left;cursor:help;white-space:nowrap}
+.stats-zone-label:focus-visible{text-decoration:underline;outline:none}
+@media(max-width:600px){
+  .stat-bike-table th,.stat-bike-table td{font-size:13px}
+  .stat-bike-table th:first-child,.stat-bike-table td:first-child{min-width:135px;max-width:190px}
+  .performance-panel .stats-row{grid-template-columns:minmax(52px,max-content) minmax(30px,1fr) minmax(92px,1fr);column-gap:8px}
+}
+
+#settingsDialog .avatar-menu{position:absolute;top:100%;left:50%;transform:translateX(-50%);z-index:5;min-width:190px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 4px 12px #0002}
+#settingsDialog .avatar-menu[hidden],#settingsDialog .avatar-menu button[hidden]{display:none}
+#settingsDialog .avatar-menu button,#settingsDialog .avatar-menu #avatarRemove{position:static;display:block;width:100%;height:auto;margin:0;padding:9px;text-align:left;border:0;background:transparent;white-space:nowrap}
+.heat-scope-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.heat-key .heat-stats-link{border:0;background:transparent;color:var(--green);text-decoration:underline;padding:0;font:inherit;min-height:0}.heat-summary h3{margin:8px 0 12px}.heat-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px;margin-bottom:20px}.heat-summary-grid small{display:block;color:var(--muted)}.heat-summary-grid strong{display:block;font-size:18px;overflow-wrap:normal}.heat-donut{position:relative;width:min(180px,100%);aspect-ratio:1;margin:8px auto}.heat-donut svg{width:100%;height:100%}.heat-donut-total{position:absolute;inset:30%;display:grid;place-items:center;font-size:24px}.heat-bike-row{display:grid;grid-template-columns:12px minmax(0,1fr) max-content;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}.heat-bike-row span{overflow-wrap:anywhere}.heat-bike-row strong{white-space:nowrap}
+
+/* Alineación de magnitudes y distribución del mapa de calor */
+.performance-panel .stats-row{grid-template-columns:minmax(85px,1fr) minmax(24px,3fr) 7ch 13ch;gap:8px;font-variant-numeric:tabular-nums}
+.performance-panel .stats-row:has(.stats-zone-label){grid-template-columns:5ch minmax(24px,1fr) 7ch 13ch}
+.performance-panel .performance-pct,.performance-panel .performance-value{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.heat-measure{display:grid;gap:4px;color:var(--muted)}.heat-measure select{width:100%;min-width:0}
+.heat-donut-total{font-size:clamp(12px,4vw,17px);text-align:center;inset:23%;overflow-wrap:anywhere;line-height:1.15}
+.heat-bike-row{grid-template-columns:12px minmax(0,1fr) max-content 7ch;font-variant-numeric:tabular-nums}.heat-bike-value,.heat-bike-pct{text-align:right}
+@media(max-width:480px){.performance-panel .stats-row{grid-template-columns:minmax(65px,1fr) minmax(18px,2fr) 6.5ch 12ch;gap:5px}.performance-panel .stats-row:has(.stats-zone-label){grid-template-columns:4ch minmax(18px,1fr) 6.5ch 12ch}}
+
+/* Calendar: the bicycle colours form a ring, not the text background. */
+.cal-day.bike-calendar-day,.cal-day.bike-calendar-day.cal-ink-dark,.cal-day.bike-calendar-day.cal-ink-light,.cal-day.bike-calendar-day.cal-unassigned-day{background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--heat) border-box;border:3px solid transparent;color:var(--text);text-shadow:none;outline:1px solid var(--bike-outline);outline-offset:0}
+.cal-day.bike-calendar-day[aria-pressed=true]{outline:2px solid var(--green);outline-offset:2px}
+.export-dialog{width:min(480px,calc(100vw - 24px));max-height:85dvh;overflow:auto;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.export-dialog>select,.export-dialog>progress{width:100%;margin:8px 0}.export-items{max-height:30vh;overflow:auto;border:1px solid var(--line);padding:8px}.export-items label{display:flex;align-items:center;gap:8px;padding:6px 0}.export-items input,.export-dialog>label input{width:auto}.export-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px}.export-dialog small{display:block;color:var(--muted);margin:8px 0}

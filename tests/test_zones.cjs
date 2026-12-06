@@ -15,3 +15,8 @@ const h=heartDistribution([{channels:{heart_rate:{bins,origins:['registrado']}}}
 assert.deepEqual(h.bins,[2,2,2,2,2,4,2]);assert.equal(h.seconds,16);
 assert.equal(heartDistribution([],z).mean,null);
 console.log('Zonas cardíacas: OK');
+const {cadenceMeans,revision}=Ciclorutas.Performance;
+assert.deepEqual(cadenceMeans([{channels:{cadence:{bins:{0:[60,0],80:[40,100]}}}}]),{all:32,nonzero:80,zeroSeconds:60});
+assert.deepEqual(cadenceMeans([]),{all:null,nonzero:null,zeroSeconds:0});
+assert.notEqual(revision({id:'a',statistics_revision:'old'}),revision({id:'a',statistics_revision:'new'}));
+console.log('Cadencia: ceros, ausencia de datos y revisión de caché: OK');
